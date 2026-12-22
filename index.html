@@ -49,6 +49,11 @@
   .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} .grid div{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center} .grid b{display:block;font-size:22px}
   .login{max-width:380px;margin:12vh auto;padding:0 16px}
   .x{color:var(--bad);font-size:20px;border:0;background:none;padding:0 6px}
+  .pt{display:inline-block;font-size:12px;padding:1px 7px;border-radius:9px;background:#fef9c3;color:#854d0e;border:1px solid #fde047;margin:2px 3px 0 0}
+  .pt.b{background:#ffedd5;color:#9a3412;border-color:#fdba74}
+  .chip.sel{background:#fff7ed;border-color:#f97316;color:#9a3412;font-weight:700}
+  .badge{background:var(--bad);color:#fff;border-radius:9px;font-size:11px;padding:0 6px;margin-left:3px}
+  .ck{width:22px;height:22px;flex:none}
   .busy{position:fixed;inset:0;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:8;font-size:16px}
 </style>
 </head>
@@ -99,6 +104,9 @@ const nm = d => d.old || d.code;
 const cat = c => c.slice(7, 9);
 function typeOf(d) { return d.name.includes("平板") ? "平板" : cat(d.code) === "02" ? "高規筆電／工作站" : cat(d.code) === "03" ? "筆電" : "其他"; }
 function accOf(d) { const p = String(d.name).split("＋"); return p.slice(1).flatMap(x => x.split("、")).map(s => s.trim()).filter(Boolean); }
+const BLOCK = () => (D && D.blocking) || ["缺件", "損壞", "開機異常"];
+const TAGLIST = () => (D && D.tags) || ["缺件", "損壞", "開機異常", "時間跑掉", "資料待核對", "舊編號重複", "缺吊牌", "其他"];
+const tagsHtml = d => (d.tags || []).map(t => `<span class="pt ${BLOCK().includes(t) ? "b" : ""}">${esc(t)}</span>`).join("");
 function shown(d) { const l = loanOf(d.code); if (l && l.due && l.due < D.today) return "逾期"; return d.status; }
 const days = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
 const addDays = (n, f) => { const x = new Date(f || D.today); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -185,8 +193,8 @@ function render() {
   if (!D) { app.innerHTML = `<div class="login">載入中…</div>`; return; }
   const v = $("#vid"); const keep = v && stream;
   app.innerHTML = `<header><b>教發設備借還</b>${DEMO ? '<span class="demo">示範模式</span>' : ""}<span class="u">${esc(me.name)}</span><button onclick="refresh()">更新</button><button onclick="logout()">登出</button></header>
-  <nav>${["借出", "歸還", "查詢", "整備", "總覽"].map(t => `<button class="${t === tab ? "on" : ""}" onclick="go('${t}')">${t}</button>`).join("")}</nav>
-  <main>${tab !== "總覽" ? camHtml() : ""}${({ 借出: vLend, 歸還: vRet, 查詢: vQuery, 整備: vMaint, 總覽: vAll })[tab]()}</main>${busy ? '<div class="busy">處理中…</div>' : ""}`;
+  <nav>${["借出", "歸還", "查詢", "整備", "問題", "總覽"].map(t => { const c = t === "問題" ? D.devices.filter(d => (d.tags || []).length).length : 0; return `<button class="${t === tab ? "on" : ""}" onclick="go('${t}')">${t}${c ? `<span class="badge">${c}</span>` : ""}</button>`; }).join("")}</nav>
+  <main>${!["總覽", "問題"].includes(tab) ? camHtml() : ""}${({ 借出: vLend, 歸還: vRet, 查詢: vQuery, 整備: vMaint, 問題: vProb, 總覽: vAll })[tab]()}</main>${busy ? '<div class="busy">處理中…</div>' : ""}`;
   if (keep) { const nv = $("#vid"); nv.srcObject = stream; nv.play().catch(() => {}); }
 }
 function camHtml() {
@@ -201,7 +209,7 @@ function vLogin() {
   <div style="margin-top:14px"><button class="pri big" onclick="login()">登入</button></div></div>`;
 }
 function itemLine(d, extra = "", rm = "") {
-  return `<div class="item"><div class="row"><div style="flex:1"><b>${esc(nm(d))}</b> ${tag(shown(d))}<div class="small">${esc(typeOf(d))}｜<span class="mono">${d.code}</span></div>${extra}</div>${rm}</div></div>`;
+  return `<div class="item"><div class="row"><div style="flex:1"><b>${esc(nm(d))}</b> ${tag(shown(d))} ${tagsHtml(d)}<div class="small">${esc(typeOf(d))}｜<span class="mono">${d.code}</span></div>${extra}</div>${rm}</div></div>`;
 }
 function vLend() {
   return `<div class="card"><h3>借出清單（${lendList.length} 台）</h3>
@@ -236,35 +244,40 @@ async function doRet() { if (await call("return", { items: retList })) { retList
 function vQuery() {
   if (pick) return `<div class="card"><h3>舊編號撞名，請選一台</h3>${pick.map(d => `<div class="item"><button onclick="focusCode='${d.code}';pick=null;render()" style="width:100%;text-align:left">${esc(d.old)}｜${esc(d.name)}<br><span class="mono">${d.code}</span></button></div>`).join("")}</div>`;
   if (newCode) return `<div class="card"><h3>補登記 <span class="mono">${newCode}</span></h3><p class="small">類別 ${cat(newCode)}、${newCode.slice(9, 12)} 學年度</p>
-    <label>舊編號（沒有就空白）</label><input id="nO"><label>品名（配件用「＋」接，例：平板＋充電器＋Type-C Hub）</label><input id="nN">
+    <label>舊編號（沒有就空白）</label><input id="nO" value="${esc(rg.o)}" oninput="rg.o=this.value;const w=$('#dupw');const n=D.devices.filter(d=>this.value.trim()&&d.old.toUpperCase()===this.value.trim().toUpperCase());w.innerHTML=n.length?'⚠️ 舊編號跟 '+n.map(d=>d.code).join('、')+' 撞名，登記後兩台都會標「舊編號重複」':''">
+    <div id="dupw" class="small" style="color:var(--warn)"></div>
+    <label>品名（配件用「＋」接，例：平板＋充電器＋Type-C Hub）</label><input id="nN" value="${esc(rg.n)}" oninput="rg.n=this.value">
+    <label>有問題就點（可以多選）</label><div class="chips">${TAGLIST().filter(t => t !== "舊編號重複").map(t => `<button class="chip ${rg.t.includes(t) ? "sel" : ""}" onclick="rg.t=rg.t.includes('${t}')?rg.t.filter(x=>x!=='${t}'):[...rg.t,'${t}'];render()">${t}</button>`).join("")}</div>
     <div style="margin-top:12px"><button class="pri big" onclick="doReg()">登記</button></div></div>`;
   if (!focusCode) return `<div class="card small">掃一台設備，看它的狀態、借給誰、整備紀錄，也可以回報缺件、送修。</div>`;
   const d = dev(focusCode), l = loanOf(d.code), r = reimage(d), p = drift(d), acc = accOf(d);
   let form = "";
-  if (focusForm === "report") form = `<div class="card"><h3>回報缺件／問題</h3><p class="small">${l ? "這台借給 " + esc(l.borrower) + "，會記在借用單上，歸還時提醒" : "會變「待處理」，並帶出上一位借用人"}</p>
-    <div class="chips">${acc.map(a => `<button class="chip ${rp.m.includes(a) ? "miss" : ""}" onclick="rp.m=rp.m.includes('${esc(a)}')?rp.m.filter(x=>x!=='${esc(a)}'):[...rp.m,'${esc(a)}'];render()">${esc(a)}</button>`).join("")}</div>
-    <label>其他問題</label><input value="${esc(rp.i)}" oninput="rp.i=this.value" placeholder="例：螢幕裂痕">
+  if (focusForm === "report") form = `<div class="card"><h3>回報缺件／問題</h3><p class="small">${l ? "這台借給 " + esc(l.borrower) + "，會記在借用單上，歸還時提醒" : "缺件、損壞、開機異常會變「待處理」（不能借）；其他標籤只提醒"}</p>
+    <label>什麼問題（點選，可以多選）</label><div class="chips">${TAGLIST().filter(t => t !== "缺件").map(t => `<button class="chip ${rp.t.includes(t) ? "sel" : ""}" onclick="rp.t=rp.t.includes('${t}')?rp.t.filter(x=>x!=='${t}'):[...rp.t,'${t}'];render()">${t}</button>`).join("")}</div>
+    ${acc.length ? `<label>少了哪些配件（點了變紅＝缺）</label><div class="chips">${acc.map(a => `<button class="chip ${rp.m.includes(a) ? "miss" : ""}" onclick="rp.m=rp.m.includes('${esc(a)}')?rp.m.filter(x=>x!=='${esc(a)}'):[...rp.m,'${esc(a)}'];render()">${esc(a)}</button>`).join("")}</div>` : `<label style="display:flex;gap:6px;color:var(--ink)"><input type="checkbox" style="width:auto" ${rp.t.includes("缺件") ? "checked" : ""} onchange="rp.t=this.checked?[...rp.t,'缺件']:rp.t.filter(x=>x!=='缺件')">有缺件（品名沒寫配件，請在說明寫缺什麼）</label>`}
+    <label>說明（選填）</label><input value="${esc(rp.i)}" oninput="rp.i=this.value" placeholder="例：螢幕裂痕">
     <label>什麼時候發現</label><select onchange="rp.w=this.value">${["整理時", "借用人使用中回報", "歸還後發現", "盤點時"].map(x => `<option ${x === rp.w ? "selected" : ""}>${x}</option>`).join("")}</select>
     <div style="margin-top:12px"><button class="pri big" onclick="doReport()">送出回報</button></div></div>`;
   if (focusForm === "back") form = `<div class="card"><h3>維修回來驗收</h3><div class="chips">${acc.map(a => `<button class="chip ${rp.m.includes(a) ? "miss" : ""}" onclick="rp.m=rp.m.includes('${esc(a)}')?rp.m.filter(x=>x!=='${esc(a)}'):[...rp.m,'${esc(a)}'];render()">${esc(a)}</button>`).join("")}</div>
     ${[["boot", "開機正常"], ["clock", "時間正確"], ["reim", "維修時有重灌系統"]].map(([k, t]) => `<label style="display:flex;gap:6px;color:var(--ink)"><input type="checkbox" style="width:auto" ${rp[k] ? "checked" : ""} onchange="rp.${k}=this.checked">${t}</label>`).join("")}
     <label>備註</label><input value="${esc(rp.i)}" oninput="rp.i=this.value"><div style="margin-top:12px"><button class="ok big" onclick="doBack()">驗收完成</button></div></div>`;
-  return `<div class="card"><h3>${esc(nm(d))} ${tag(shown(d))}</h3>
+  return `<div class="card"><h3>${esc(nm(d))} ${tag(shown(d))}</h3>${(d.tags || []).length ? `<div>${tagsHtml(d)}</div>` : ""}
     <div>${esc(d.name)}</div><div class="small">${typeOf(d)}｜<span class="mono">${d.code}</span>｜${d.code.slice(9, 12)} 學年度</div>
-    ${d.note ? `<div class="small">盤點備註：${esc(d.note)}</div>` : ""}${d.sysNote ? `<div class="small" style="color:var(--warn)">系統備註：${esc(d.sysNote)}</div>` : ""}
+    ${d.note ? `<div class="small">盤點備註：${esc(d.note)}</div>` : ""}${d.detail ? `<div class="small" style="color:var(--warn)">問題明細：${esc(d.detail)}</div>` : ""}
     ${l ? `<div class="small">借給 ${esc(l.borrower)}（${esc(l.unit)}），${l.out} 借出，應還 ${l.due} ${l.backfill ? tag("補登") : ""}</div>` : ""}
     <div class="small" style="margin-top:6px">上次充電：${d.charge || "沒紀錄"}${needCharge(d) ? " " + tag("需充電") : ""}｜系統重灌到期：${r ? r.due + "（剩 " + r.left + " 天）" : "沒紀錄"}｜時間跑掉 ${(d.drifts || []).length} 次${p ? "，平均每 " + p.avg + " 天" : ""}</div>
     <div class="chips" style="margin-top:10px"><button class="sm" onclick="openForm('report')">回報缺件／問題</button>
-      ${d.status === "待處理" ? `<button class="sm" onclick="call('resolve',{code:'${d.code}'})">處理完，改回在庫</button>` : ""}
+      ${(d.tags || []).map(t => `<button class="sm" onclick="call('resolve',{codes:['${d.code}'],tags:['${t}']})">「${t}」處理完</button>`).join("")}
       ${d.status === "在庫" || d.status === "待處理" ? `<button class="sm" onclick="doRepair()">送修</button>` : ""}
       ${d.status === "維修中" ? `<button class="sm" onclick="openForm('back')">維修回來驗收</button>` : ""}</div></div>${form}`;
 }
-let rp = { m: [], i: "", w: "整理時", boot: true, clock: true, reim: false };
-window.openForm = f => { focusForm = f; rp = { m: [], i: "", w: "整理時", boot: true, clock: true, reim: false }; render(); };
-async function doReport() { if (await call("report", { code: focusCode, missing: rp.m, issue: rp.i, when: rp.w })) { focusForm = null; render(); } }
+let rp = { m: [], t: [], i: "", w: "整理時", boot: true, clock: true, reim: false };
+window.openForm = f => { focusForm = f; rp = { m: [], t: [], i: "", w: "整理時", boot: true, clock: true, reim: false }; render(); };
+async function doReport() { if (await call("report", { code: focusCode, tags: rp.t, missing: rp.m, issue: rp.i, when: rp.w })) { focusForm = null; render(); } }
 async function doBack() { if (await call("repairBack", { code: focusCode, missing: rp.m, bootOk: rp.boot, clockOk: rp.clock, reimaged: rp.reim, note: rp.i })) { focusForm = null; render(); } }
 async function doRepair() { const reason = prompt("送修原因？", "開不了機"); if (reason) await call("repair", { code: focusCode, reason }); }
-async function doReg() { const ok = await call("register", { code: newCode, old: $("#nO").value, name: $("#nN").value }); if (ok) { focusCode = newCode; newCode = null; render(); } }
+let rg = { o: "", n: "", t: [] };
+async function doReg() { const ok = await call("register", { code: newCode, old: rg.o, name: rg.n, tags: rg.t }); if (ok) { focusCode = newCode; newCode = null; rg = { o: "", n: "", t: [] }; render(); } }
 function vMaint() {
   const t = todo();
   return `<div class="card"><h3>整備：選一種工作，連續掃</h3>
@@ -284,6 +297,24 @@ function todo() {
     reim: ds.map(d => ({ d, r: reimage(d) })).filter(x => x.r && x.r.left <= REIMAGE_WARN).sort((a, b) => a.r.left - b.r.left),
     clock: ds.filter(d => (d.drifts || []).length).map(d => ({ d, p: drift(d) })).sort((a, b) => b.d.drifts.length - a.d.drifts.length) };
 }
+let sel = new Set();
+function vProb() {
+  const has = D.devices.filter(d => (d.tags || []).length);
+  const groups = TAGLIST().map(t => ({ t, ds: has.filter(d => d.tags.includes(t)) })).filter(g => g.ds.length);
+  const n = sel.size;
+  return `<div class="card"><h3>有問題的設備 ${has.length} 台</h3><p class="small">依問題分組。勾選後可以一次處理；${BLOCK().map(t => `<span class="pt b">${t}</span>`).join("")}會擋借用（待處理），其他標籤只提醒。</p>
+    <div class="chips"><button class="sm" ${n ? "" : "disabled"} onclick="batchResolve()">所選 ${n} 台：全部問題已處理</button><button class="sm" ${n ? "" : "disabled"} onclick="batchRepair()">所選 ${n} 台：一起送修</button>${n ? `<button class="sm" onclick="sel.clear();render()">取消勾選</button>` : ""}</div></div>
+  ${groups.map(g => { const all = g.ds.every(d => sel.has(d.code));
+    return `<div class="card"><div class="row"><h3 style="flex:1;margin:0"><span class="pt ${BLOCK().includes(g.t) ? "b" : ""}" style="font-size:14px">${g.t}</span> ${g.ds.length} 台</h3>
+      <button class="sm" onclick="${all ? `g_sel('${g.t}',false)` : `g_sel('${g.t}',true)`}">${all ? "取消全選" : "全選"}</button>
+      <button class="sm" ${g.ds.some(d => sel.has(d.code)) ? "" : "disabled"} onclick="tagResolve('${g.t}')">所選的「${g.t}」已處理</button></div>
+      ${g.ds.map(d => `<div class="item"><div class="row"><input type="checkbox" class="ck" ${sel.has(d.code) ? "checked" : ""} onchange="this.checked?sel.add('${d.code}'):sel.delete('${d.code}');render()">
+        <div style="flex:1" onclick="focusCode='${d.code}';go('查詢')"><b>${esc(nm(d))}</b> ${tag(shown(d))} ${tagsHtml(d)}<div class="small">${esc(typeOf(d))}｜${esc(d.detail)}</div></div></div></div>`).join("")}</div>`; }).join("") || '<div class="card small">目前沒有標記問題的設備 👍</div>'}`;
+}
+window.g_sel = (t, on) => { D.devices.filter(d => (d.tags || []).includes(t)).forEach(d => on ? sel.add(d.code) : sel.delete(d.code)); render(); };
+async function tagResolve(t) { const codes = [...sel].filter(c => (dev(c).tags || []).includes(t)); if (!codes.length) return; if (!confirm(`把 ${codes.length} 台的「${t}」標成已處理？`)) return; if (await call("resolve", { codes, tags: [t] })) { sel.clear(); render(); } }
+async function batchResolve() { if (!confirm(`把所選 ${sel.size} 台的全部問題標成已處理？`)) return; if (await call("resolve", { codes: [...sel] })) { sel.clear(); render(); } }
+async function batchRepair() { const reason = prompt(`所選 ${sel.size} 台一起送修，原因？`, ""); if (!reason) return; if (await call("repair", { codes: [...sel], reason })) { sel.clear(); render(); } }
 function vAll() {
   const all = D.devices.map(d => ({ d, s: shown(d), t: typeOf(d) })); const types = [...new Set(all.map(x => x.t))];
   const sts = ["在庫", "借出", "逾期", "待處理", "維修中", "不在現場"];
@@ -293,7 +324,7 @@ function vAll() {
   <div class="card"><h3>各類設備</h3><table><tr><th>種類</th><th>總數</th><th>在庫</th><th>借出</th><th>其他</th></tr>
   ${types.map(t => { const a = all.filter(x => x.t === t); const ins = n(a, "在庫"), out = n(a, "借出") + n(a, "逾期"); return `<tr><td>${t}</td><td><b>${a.length}</b></td><td>${ins}</td><td>${out}</td><td>${a.length - ins - out || ""}</td></tr>`; }).join("")}</table></div>
   <div class="card"><h3>${tag("逾期")} ${late.length} 台</h3>${late.map(o => `<div class="item small"><b style="color:var(--ink)">${esc(nm(dev(o.code) || { code: o.code, old: "" }))}</b>｜${esc(o.borrower)}｜應還 ${o.due}</div>`).join("") || '<p class="small">沒有</p>'}</div>
-  <div class="card"><h3>${tag("待處理")} ${pend.length} 台</h3>${pend.map(x => `<div class="item small"><b style="color:var(--ink)">${esc(nm(x.d))}</b>｜${esc(x.d.sysNote)}</div>`).join("") || '<p class="small">沒有</p>'}</div>
+  <div class="card"><h3>${tag("待處理")} ${pend.length} 台</h3>${pend.map(x => `<div class="item small"><b style="color:var(--ink)">${esc(nm(x.d))}</b>｜${tagsHtml(x.d)} ${esc(x.d.detail)}</div>`).join("") || '<p class="small">沒有</p>'}</div>
   <p class="small" style="text-align:center">資料日期 ${D.today}｜${DEMO ? "示範模式（假資料）" : "連線到試算表"}</p>`;
 }
 
@@ -311,43 +342,57 @@ function go(t) { tab = t; if (t === "總覽") { /* 相機保持 */ } render(); }
 
 /* ====================== 示範模式的假後端（跟 Code.gs 同樣的規則） ====================== */
 function mock(action, p) {
-  let db = JSON.parse(localStorage.getItem("jf-demo") || "null");
-  const T = new Date().toISOString().slice(0, 10);
-  if (!db) { db = { devices: [], loans: [], maint: [] }; const a = (code, old, name, st = "在庫") => db.devices.push({ code, old, name, note: "", status: st, sysNote: "" });
+  let db = JSON.parse(localStorage.getItem("jf-demo2") || "null");
+  const T = new Date().toISOString().slice(0, 10), BL = ["缺件", "損壞", "開機異常"];
+  if (!db) { db = { devices: [], loans: [], maint: [] }; const a = (code, old, name, st = "在庫", tags = [], detail = "") => db.devices.push({ code, old, name, note: "", status: st, tags, detail });
     for (let i = 1; i <= 10; i++) a("31401019911399" + String(i).padStart(2, "0"), "L-" + String(i).padStart(2, "0"), "平板＋充電器＋Type-C Hub＋鍵盤＋保護套＋保固書");
     for (let i = 1; i <= 5; i++) a("31401010311399" + String(i).padStart(2, "0"), "A-" + String(i).padStart(2, "0") + "-114", "筆記型電腦＋滑鼠、充電器");
     for (let i = 1; i <= 4; i++) a("31401010211499" + String(i).padStart(2, "0"), "Y-" + String(i).padStart(2, "0"), "筆電＋充電器＋滑鼠＋9合1 TypeC 多功能擴充埠");
-    a("3140101031059900", "L-18", "筆記型電腦"); a("3140101031139906", "A-06-114", "筆記型電腦＋滑鼠、充電器", "不在現場");
+    a("3140101031059900", "L-18", "筆記型電腦", "在庫", ["舊編號重複"], "盤點時：跟平板 L-18 撞名");
+    a("3140101031139906", "A-06-114", "筆記型電腦＋滑鼠、充電器", "不在現場");
+    a("3140101991139999", "", "平板＋充電器＋Type-C Hub", "在庫", ["缺吊牌"], "盤點時：產編手寫在充電器上");
     const old = new Date(); old.setDate(old.getDate() - 170); const o = old.toISOString().slice(0, 10);
     db.maint.push({ date: o, code: "3140101021149901", task: "系統重灌", result: "完成" }, { date: "2026-09-01", code: "3140101021149902", task: "校時檢查", result: "時間跑掉" }, { date: "2026-11-01", code: "3140101021149902", task: "校時檢查", result: "時間跑掉" }); }
-  const save = () => localStorage.setItem("jf-demo", JSON.stringify(db));
+  const save = () => localStorage.setItem("jf-demo2", JSON.stringify(db));
   const g = c => db.devices.find(d => d.code === c);
   const openL = c => db.loans.find(l => l.code === c && !l.ret);
-  const data = () => ({ today: T, devices: db.devices.map(d => { const m = db.maint.filter(x => x.code === d.code); const mx = t => m.filter(x => x.task === t).map(x => x.date).sort().pop() || "";
+  const st = (cur, tags) => ["借出", "維修中", "不在現場"].includes(cur) ? cur : tags.some(t => BL.includes(t)) ? "待處理" : "在庫";
+  const add = (a, t) => { if (!a.includes(t)) a.push(t); };
+  const jn = (...x) => x.filter(Boolean).join("；");
+  const data = () => ({ today: T, tags: ["缺件", "損壞", "開機異常", "時間跑掉", "資料待核對", "舊編號重複", "缺吊牌", "其他"], blocking: BL,
+    devices: db.devices.map(d => { const m = db.maint.filter(x => x.code === d.code); const mx = t => m.filter(x => x.task === t).map(x => x.date).sort().pop() || "";
       return { ...d, charge: mx("充電"), reimage: mx("系統重灌"), clock: mx("校時檢查"), drifts: m.filter(x => x.task === "校時檢查" && x.result === "時間跑掉").map(x => x.date).sort(), returned: db.loans.filter(l => l.code === d.code && l.ret).map(l => l.ret).sort().pop() || "" }; }),
     open: db.loans.filter(l => !l.ret).map(l => ({ id: l.id, code: l.code, borrower: l.borrower, unit: l.unit, out: l.out, due: l.due, backfill: l.backfill, reports: l.reports || "" })) });
   const ok = msg => { save(); return { ok: true, msg, data: data() }; }, err = e => ({ ok: false, err: e });
   if (action === "data") return { ok: true, data: data() };
   if (action === "lend") { for (const c of p.codes) { const d = g(c); if (openL(c)) return err(d.old + " 已經借出中"); if (["待處理", "維修中"].includes(d.status)) return err(d.old + " 不能借"); }
-    const id = "L" + String(db.loans.length + 1).padStart(4, "0"); p.codes.forEach(c => { g(c).status = "借出"; g(c).sysNote = ""; db.loans.push({ id, code: c, borrower: p.borrower, unit: p.unit, out: p.backfill ? p.outDate : T, due: p.due, backfill: p.backfill }); }); return ok(`已${p.backfill ? "補登" : ""}借出 ${p.codes.length} 台（單號 ${id}）`); }
-  if (action === "return") { let bad = []; p.items.forEach(it => { const l = openL(it.code); if (!l) return; l.ret = T; const prob = [it.missing.length ? "缺：" + it.missing.join("、") : "", it.issue].filter(Boolean).join("；"); const d = g(it.code); d.status = prob ? "待處理" : "在庫"; d.sysNote = prob; if (prob) bad.push(d.old); }); return ok(`歸還 ${p.items.length} 台${bad.length ? "，" + bad.join("、") + " 待處理" : "，配件齊全"}`); }
-  if (action === "report") { const desc = [p.missing.length ? "缺：" + p.missing.join("、") : "", p.issue].filter(Boolean).join("；"); if (!desc) return err("請勾缺少的配件或寫問題"); const l = openL(p.code), d = g(p.code);
-    if (l) { l.reports = (l.reports || "") + desc; d.sysNote = "借用中回報：" + desc; return ok("已記在借用單，歸還時會提醒"); }
-    d.status = "待處理"; d.sysNote = desc; const prev = db.loans.filter(x => x.code === p.code).pop(); return ok(`${d.old} 改成待處理。${prev ? "上一位借用人 " + prev.borrower : "沒有借用紀錄"}`); }
-  if (action === "maint") { let n = 0; p.codes.forEach(c => { const d = g(c); if (["借出", "維修中"].includes(d.status)) return; db.maint.push({ date: T, code: c, task: p.task, result: p.result }); n++; }); return ok(`${p.task}記錄 ${n} 台`); }
-  if (action === "register") { if (g(p.code)) return err("已經登記過"); db.devices.push({ code: p.code, old: p.old, name: p.name, note: "", status: "在庫", sysNote: "" }); return ok("已補登記"); }
-  if (action === "repair") { const d = g(p.code); d.status = "維修中"; d.sysNote = "送修：" + p.reason; return ok(d.old + " 送修"); }
-  if (action === "repairBack") { const d = g(p.code); const prob = [p.missing.length ? "缺：" + p.missing.join("、") : "", p.bootOk ? "" : "開機仍有問題"].filter(Boolean).join("；"); d.status = prob ? "待處理" : "在庫"; d.sysNote = prob;
-    db.maint.push({ date: T, code: p.code, task: "校時檢查", result: p.clockOk ? "正常" : "時間跑掉" }); if (p.reimaged) db.maint.push({ date: T, code: p.code, task: "系統重灌", result: "完成" }); return ok(d.old + " 驗收完成"); }
-  if (action === "resolve") { const d = g(p.code); d.status = "在庫"; d.sysNote = ""; return ok(d.old + " 改回在庫"); }
+    const id = "L" + String(new Set(db.loans.map(l => l.id)).size + 1).padStart(4, "0"); p.codes.forEach(c => { g(c).status = "借出"; db.loans.push({ id, code: c, borrower: p.borrower, unit: p.unit, out: p.backfill ? p.outDate : T, due: p.due, backfill: p.backfill }); }); return ok(`已${p.backfill ? "補登" : ""}借出 ${p.codes.length} 台（單號 ${id}）`); }
+  if (action === "return") { const bad = []; p.items.forEach(it => { const l = openL(it.code); if (!l) return; l.ret = T; const d = g(it.code); const tags = d.tags.slice(); if (it.missing.length) add(tags, "缺件"); if (it.issue) add(tags, "損壞");
+      const det = jn(it.missing.length ? "缺：" + it.missing.join("、") : "", it.issue); d.tags = tags; d.detail = tags.length ? jn(d.detail.replace(/借用中回報：[^；]*/g, ""), det) : ""; d.status = st("在庫", tags); if (det) bad.push(d.old); }); return ok(`歸還 ${p.items.length} 台${bad.length ? "，" + bad.join("、") + " 有問題（已標記）" : "，配件齊全"}`); }
+  if (action === "report") { const t0 = (p.tags || []).slice(); if (p.missing.length) add(t0, "缺件"); const desc = jn(p.missing.length ? "缺：" + p.missing.join("、") : "", p.issue); if (!t0.length && !desc) return err("請點選問題或寫說明");
+    const d = g(p.code), l = openL(p.code); t0.forEach(t => add(d.tags, t));
+    if (l) { l.reports = (l.reports || "") + (desc || t0.join("、")); d.detail = jn(d.detail, "借用中回報：" + (desc || t0.join("、"))); return ok("已記在借用單，歸還時會提醒"); }
+    d.detail = jn(d.detail, desc || t0.join("、")); d.status = st(d.status, d.tags); const prev = db.loans.filter(x => x.code === p.code).pop(); return ok(`${d.old || d.code} 標記：${d.tags.join("、")}（${d.status}）。${prev ? "上一位借用人 " + prev.borrower : "沒有借用紀錄"}`); }
+  if (action === "resolve") { const codes = p.codes || [p.code]; codes.forEach(c => { const d = g(c); const clr = p.tags && p.tags.length ? p.tags : d.tags; d.tags = d.tags.filter(t => !clr.includes(t)); if (!d.tags.length) d.detail = ""; d.status = st(d.status === "待處理" ? "在庫" : d.status, d.tags); }); return ok(`${codes.length} 台已處理`); }
+  if (action === "maint") { let n = 0; p.codes.forEach(c => { const d = g(c); if (["借出", "維修中"].includes(d.status)) return; db.maint.push({ date: T, code: c, task: p.task, result: p.result }); n++;
+      if (p.task === "校時檢查") { if (p.result === "時間跑掉") add(d.tags, "時間跑掉"); else d.tags = d.tags.filter(t => t !== "時間跑掉"); } }); return ok(`${p.task}記錄 ${n} 台`); }
+  if (action === "register") { if (g(p.code)) return err("已經登記過"); const tags = (p.tags || []).slice(); const dups = p.old ? db.devices.filter(d => d.old.toUpperCase() === p.old.toUpperCase()) : [];
+    if (dups.length) { add(tags, "舊編號重複"); dups.forEach(d => { add(d.tags, "舊編號重複"); d.detail = jn(d.detail, "舊編號跟 " + p.code + " 撞名"); }); }
+    db.devices.push({ code: p.code, old: p.old, name: p.name, note: "", status: st("在庫", tags), tags, detail: dups.length ? "舊編號跟 " + dups.map(d => d.code).join("、") + " 撞名" : "" }); return ok(`已補登記${dups.length ? "（舊編號撞名，已標記）" : ""}`); }
+  if (action === "repair") { const codes = p.codes || [p.code]; for (const c of codes) if (g(c).status === "借出") return err(g(c).old + " 借出中"); codes.forEach(c => g(c).status = "維修中"); return ok(`${codes.length} 台送修`); }
+  if (action === "repairBack") { const d = g(p.code); d.tags = d.tags.filter(t => !["損壞", "開機異常"].includes(t)); if (p.missing.length) add(d.tags, "缺件"); if (!p.bootOk) add(d.tags, "開機異常"); if (!p.clockOk) add(d.tags, "時間跑掉");
+    d.detail = jn(p.missing.length ? "缺：" + p.missing.join("、") : "", p.bootOk ? "" : "開機仍有問題"); d.status = st("在庫", d.tags);
+    db.maint.push({ date: T, code: p.code, task: "校時檢查", result: p.clockOk ? "正常" : "時間跑掉" }); if (p.reimaged) db.maint.push({ date: T, code: p.code, task: "系統重灌", result: "完成" }); return ok((d.old || d.code) + " 驗收完成"); }
   return err("不認得的動作");
 }
 
-Object.assign(window, { camStart, camStop, handle, login, logout, refresh, go, doLend, doRet, doReport, doBack, doRepair, doReg, doMaint, call, $, render });
+Object.assign(window, { tagResolve, batchResolve, batchRepair, vProb, camStart, camStop, handle, login, logout, refresh, go, doLend, doRet, doReport, doBack, doRepair, doReg, doMaint, call, $, render });
 Object.defineProperty(window, "lendList", { get: () => lendList, set: v => lendList = v });
 Object.defineProperty(window, "maintList", { get: () => maintList, set: v => maintList = v });
 Object.defineProperty(window, "retList", { get: () => retList, set: v => retList = v });
 Object.defineProperty(window, "sv", { get: () => sv, set: v => sv = v });
+Object.defineProperty(window, "sel", { get: () => sel });
+Object.defineProperty(window, "rg", { get: () => rg, set: v => rg = v });
 Object.defineProperty(window, "rp", { get: () => rp, set: v => rp = v });
 Object.defineProperty(window, "focusCode", { get: () => focusCode, set: v => focusCode = v });
 Object.defineProperty(window, "pick", { get: () => pick, set: v => pick = v });

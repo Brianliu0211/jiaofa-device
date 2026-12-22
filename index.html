@@ -29,11 +29,15 @@
   label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
   .cam{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;max-height:42vh;width:100%}
   .cam video{width:100%;height:100%;object-fit:cover;display:block}
-  .cam .frame{position:absolute;left:8%;right:8%;top:32%;bottom:32%;border:3px solid rgba(255,255,255,.85);border-radius:10px;transition:border-color .15s}
+  .cam .frame{position:absolute;left:5%;right:5%;top:40%;bottom:40%;border:3px solid rgba(255,255,255,.85);border-radius:10px;transition:border-color .15s}
   .cam.hit .frame{border-color:#22c55e;box-shadow:0 0 0 999px rgba(34,197,94,.18)}
+  .cam.s-ok .frame{border-color:#22c55e;border-width:5px} .cam.s-warn .frame{border-color:#facc15;border-width:5px} .cam.s-bad .frame{border-color:#ef4444;border-width:5px} .cam.s-busy .frame{border-color:#60a5fa;border-style:dashed}
+  .cam .stat{position:absolute;left:8px;right:8px;top:8px;padding:8px 10px;border-radius:10px;font-size:15px;font-weight:700;color:#fff;background:rgba(15,23,42,.72);text-align:center}
+  .cam.s-ok .stat{background:rgba(21,128,61,.92)} .cam.s-warn .stat{background:rgba(161,98,7,.92)} .cam.s-bad .stat{background:rgba(185,28,28,.92)} .cam.s-busy .stat{background:rgba(37,99,235,.9)}
+  .hist{display:flex;flex-direction:column;gap:3px;margin-top:6px} .hist div{font-size:13px;padding:3px 8px;border-radius:6px;background:#f1f5f9} .hist .ok{background:#dcfce7} .hist .warn{background:#fef9c3} .hist .bad{background:#fee2e2}
   .cam .hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;color:#fff;font-size:13px;text-shadow:0 1px 3px #000}
   .cam .off{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#cbd5e1}
-  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9;background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;max-width:92vw;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);top:96px;z-index:9;background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;max-width:92vw;box-shadow:0 4px 18px rgba(0,0,0,.25)}
   .toast.bad{background:var(--bad)} .toast.warn{background:var(--warn)} .toast.ok{background:var(--ok)}
   .row{display:flex;gap:8px;align-items:center} .row button{white-space:nowrap}
   .item{border-bottom:1px solid var(--line);padding:9px 0}
@@ -125,6 +129,17 @@ function find(input) {
 
 /* ====================== 掃描（相機一直開著，掃到就處理） ====================== */
 let stream = null, detector = null, loopOn = false, lastSeen = {}, audio = null;
+let camSt = { k: "", t: "把 16 碼產編那一行放進細框裡，拿穩" }, camT = null, lastAnyCode = 0, scanHist = [];
+const IDLE = "把 16 碼產編那一行放進細框裡，拿穩";
+// 相機畫面上的狀態：ok 綠、warn 黃、bad 紅、busy 藍；幾秒後回到待命
+function camStatus(k, t, ms = 2600) {
+  camSt = { k, t }; const c = $(".cam"), s = $(".cam .stat");
+  if (c) { c.classList.remove("s-ok", "s-warn", "s-bad", "s-busy"); if (k) c.classList.add("s-" + k); }
+  if (s) s.innerHTML = t;
+  clearTimeout(camT); if (ms) camT = setTimeout(() => camStatus("", IDLE, 0), ms);
+}
+function addHist(k, t) { scanHist.unshift({ k, t: new Date().toTimeString().slice(0, 5) + "　" + t }); scanHist = scanHist.slice(0, 5); const h = $(".hist"); if (h) h.innerHTML = histHtml(); }
+const histHtml = () => scanHist.map(x => `<div class="${x.k}">${x.t}</div>`).join("");
 async function getDetector() {
   if (detector) return detector;
   const fmts = ["code_39", "code_128", "codabar", "itf", "ean_13", "qr_code"];
@@ -137,15 +152,19 @@ async function camStart() {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
     render(); const v = $("#vid"); v.srcObject = stream; await v.play();
-    toast("載入掃描功能…"); await getDetector(); toast("可以開始掃了", "ok");
-    loopOn = true; loop();
+    loopOn = true; camStatus("busy", "載入辨識功能…（第一次約 10 秒）", 0);
+    getDetector().then(() => loop()).catch(() => {});   // 有條碼的貼紙順便讀
+    await getOcr(); camStatus("", IDLE, 0); ocrLoop();
   } catch (e) { stream = null; toast("開不了相機：" + e.message + "（要用 https 網址、允許相機）", "bad"); render(); }
 }
 function camStop() { loopOn = false; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; render(); }
 async function loop() {
   if (!loopOn) return; const v = $("#vid");
   if (v && v.readyState >= 2) {
-    try { const res = await detector.detect(v); for (const r of res) onCode(r.rawValue); } catch (e) {}
+    try { const res = await detector.detect(v);
+      if (res.length) lastAnyCode = Date.now();
+      for (const r of res) onCode(r.rawValue);
+    } catch (e) {}
   }
   setTimeout(loop, 180);
 }
@@ -153,9 +172,55 @@ function beep() { try { const o = audio.createOscillator(), g = audio.createGain
 function onCode(raw) {
   const digits = String(raw).replace(/\D/g, ""); const key = digits || raw;
   const now = Date.now(); if (lastSeen[key] && now - lastSeen[key] < 3500) return; lastSeen[key] = now;
-  if (digits.length !== 16) { toast(`讀到「${esc(raw)}」，不是產編`, "warn"); return; }
-  const c = $(".cam"); if (c) { c.classList.add("hit"); setTimeout(() => c.classList.remove("hit"), 400); }
+  if (digits.length !== 16) { camStatus("warn", `讀到條碼「${esc(raw)}」，但不是 16 碼產編`); return; }
   beep(); handle(digits);
+}
+
+/* ====================== 文字辨識：持續讀框裡的 16 碼產編（吊牌、貼紙都是印的數字） ====================== */
+let ocrWorker = null, ocrBusy = false, lastRead = null, unkCount = 0;
+async function getOcr() {
+  if (ocrWorker) return ocrWorker;
+  await import("https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js");   // Apache-2.0
+  ocrWorker = await Tesseract.createWorker("eng");
+  await ocrWorker.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: "6" });
+  return ocrWorker;
+}
+// 把畫面上框住的那一塊從影像裡切出來（影像有被 object-fit: cover 裁切，要換算）
+function frameCanvas(v) {
+  const el = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight;
+  const sc = Math.max(el.width / vw, el.height / vh), ox = (vw * sc - el.width) / 2, oy = (vh * sc - el.height) / 2;
+  const x = (el.width * .05 + ox) / sc, y = (el.height * .40 + oy) / sc, w = el.width * .90 / sc, h = el.height * .20 / sc;
+  const c = document.createElement("canvas"), k = 1200 / w; c.width = 1200; c.height = h * k;
+  const g = c.getContext("2d"); g.drawImage(v, x, y, w, h, 0, 0, c.width, c.height);
+  // 取每個點最暗的顏色再二值化：黑字、綠字都會變成清楚的黑字（實測比灰階準）
+  const d = g.getImageData(0, 0, c.width, c.height), a = d.data; let sum = 0;
+  for (let i = 0; i < a.length; i += 4) { const m = Math.min(a[i], a[i + 1], a[i + 2]); a[i] = m; sum += m; }
+  const th = sum / (a.length / 4) * .72;
+  for (let i = 0; i < a.length; i += 4) { const v2 = a[i] < th ? 0 : 255; a[i] = a[i + 1] = a[i + 2] = v2; }
+  g.putImageData(d, 0, 0); return c;
+}
+function pickCode(text) {
+  const runs = text.split(/\s+/).map(x => x.replace(/\D/g, "")).filter(Boolean);
+  const all = runs.join("");
+  return (all.match(/3140101\d{9}/) || [])[0] || runs.find(x => x.length === 16) || null;
+}
+async function ocrLoop() {
+  if (!loopOn) return;
+  const v = $("#vid");
+  if (v && v.readyState >= 2 && !ocrBusy && !busy) {
+    ocrBusy = true;
+    try {
+      const { data } = await ocrWorker.recognize(frameCanvas(v));
+      const digits = data.text.replace(/\D/g, ""), code = pickCode(data.text);
+      if (code) {
+        // 同一串要連續讀到兩次才算（避免讀錯一個字跑到隔壁那台）
+        if (lastRead === code && (dev(code) || ++unkCount >= 2)) { lastRead = null; unkCount = 0; onCode(code); }
+        else if (lastRead !== code) { lastRead = code; unkCount = 0; if (!camSt.k || camSt.k === "warn") camStatus("busy", `讀到 ${code.slice(0, 7)}…${code.slice(-4)}，拿穩確認中…`, 1500); }
+      } else if (digits.length >= 8) { lastRead = null; if (!camSt.k) camStatus("warn", `看到數字但不完整（${digits.length} 碼）：整串放進框裡、靠近一點`, 1500); }
+    } catch (e) {}
+    ocrBusy = false;
+  }
+  setTimeout(ocrLoop, 150);
 }
 
 /* ====================== 掃到之後 ====================== */
@@ -186,7 +251,9 @@ function handle(input) {
 let pick = null, newCode = null;
 
 /* ====================== 畫面 ====================== */
-function toast(t, k = "") { const el = $("#toast"); el.innerHTML = `<div class="toast ${k}">${t}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => el.innerHTML = "", 2600); }
+function toast(t, k = "") {
+  if (stream && $(".cam")) { camStatus(k === "ok" ? "ok" : k === "bad" ? "bad" : "warn", (k === "ok" ? "✅ " : k === "bad" ? "❌ " : "⚠️ ") + t); if (/[＋✅]|已|不能|沒有|撞名|登記|清單/.test(t)) addHist(k || "warn", t); return; }
+  const el = $("#toast"); el.innerHTML = `<div class="toast ${k}">${t}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => el.innerHTML = "", 2600); }
 function render() {
   const app = $("#app");
   if (!me) { app.innerHTML = vLogin(); return; }
@@ -198,9 +265,10 @@ function render() {
   if (keep) { const nv = $("#vid"); nv.srcObject = stream; nv.play().catch(() => {}); }
 }
 function camHtml() {
-  return `<div class="card" style="padding:8px"><div class="cam">${stream ? `<video id="vid" playsinline muted></video><div class="frame"></div><div class="hint">把財產貼紙的條碼放進框裡，掃到會「嗶」一聲</div>`
+  return `<div class="card" style="padding:8px"><div class="cam ${camSt.k ? "s-" + camSt.k : ""}">${stream ? `<video id="vid" playsinline muted></video><div class="frame"></div><div class="stat">${camSt.t}</div>`
     : `<div class="off"><button class="pri" onclick="camStart()">開啟相機掃描</button><span class="small" style="color:#cbd5e1">相機會一直開著，連續掃就好</span></div>`}</div>
-  <div class="row" style="margin-top:8px"><input id="manual" placeholder="或手動輸入產編／舊編號" onkeydown="if(event.key==='Enter'){handle(this.value);this.value=''}"><button onclick="handle($('#manual').value)">送出</button>${stream ? `<button onclick="camStop()">關相機</button>` : ""}</div></div>`;
+  <div class="row" style="margin-top:8px"><input id="manual" placeholder="或手動輸入產編／舊編號" onkeydown="if(event.key==='Enter'){handle(this.value);this.value=''}"><button onclick="handle($('#manual').value)">送出</button>${stream ? `<button onclick="camStop()">關相機</button>` : ""}</div>
+  <div class="hist">${histHtml()}</div></div>`;
 }
 function vLogin() {
   return `<div class="login"><h2>教發設備借還</h2>${DEMO ? '<p class="small">示範模式：資料是假的，只存在這支手機。密碼隨便打。</p>' : ""}

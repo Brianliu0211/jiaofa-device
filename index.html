@@ -17,7 +17,7 @@
   nav{display:flex;background:#e2e8f0}
   .net{font-size:13px;padding:4px 12px;background:#f0fdf4;color:#166534;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;min-height:28px}
   .net.up{background:#dbeafe;color:#1e40af} .net.wait{background:#fef3c7;color:#92400e} .net.bad{background:#fee2e2;color:#991b1b} .net button{margin-left:auto;font-size:12px;padding:3px 9px}
-  nav button{flex:1;border:0;background:transparent;padding:10px 0;font-size:15px;color:#334155}
+  nav button{flex:1;border:0;background:transparent;padding:10px 0;font-size:14px;color:#334155;white-space:nowrap}
   nav button.on{background:var(--bg);font-weight:700;color:#0f172a}
   main{padding:12px;max-width:720px;margin:0 auto}
   @media (min-width:900px){ main{max-width:880px} .cam{max-height:300px;aspect-ratio:16/9} }
@@ -61,6 +61,9 @@
   .pt.b{background:#ffedd5;color:#9a3412;border-color:#fdba74}
   .chip.sel{background:#fff7ed;border-color:#f97316;color:#9a3412;font-weight:700}
   .badge{background:var(--bad);color:#fff;border-radius:9px;font-size:11px;padding:0 6px;margin-left:3px}
+  .bar{height:10px;border-radius:5px;background:#e2e8f0;overflow:hidden;margin:8px 0} .bar i{display:block;height:100%;background:var(--ok)}
+  .codes{font-size:14px;line-height:1.7} .role{background:#fde68a;color:#78350f;font-size:11px;padding:1px 6px;border-radius:8px}
+  textarea{font-family:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;width:100%;min-height:70px}
   .ck{width:22px;height:22px;flex:none}
 </style>
 </head>
@@ -118,20 +121,31 @@ let net = false, netErr = "", backoff = 0, netT = null, savedAt = "", lastMs = n
 async function pump() {
   if (net || !me || !S) return;
   clearTimeout(netT); const o = waiting()[0]; if (!o) { netBar(); return; }
+  // 盤點一台一筆，排隊的合併成一次傳；後端同一場同一台只記一次，所以不用上傳編號
+  let grp = [o]; if (o.action === "count") { const w = waiting(), i = w.findIndex(x => x.action !== "count" || x.payload.sid !== o.payload.sid || x.user !== o.user); grp = i < 0 ? w : w.slice(0, i); }
+  const ids = grp.map(x => x.id), pay = o.action === "count" ? { sid: o.payload.sid, items: grp.flatMap(x => x.payload.items.map(it => ({ ...it, at: x.at }))) } : o.payload;
   net = true; netBar(); const t0 = performance.now(); let again = 0;
   try {
-    const r = await api(o.action, o.payload, { rid: o.id, at: o.at, user: o.user, noData: waiting().length > 1 });
+    const r = await api(o.action, pay, { rid: o.action === "count" ? "" : o.id, at: o.at, user: o.user, noData: waiting().length > ids.length });
     if (r.ok) {
-      qSet(qGet().filter(x => x.id !== o.id)); netErr = ""; backoff = 0; savedAt = taipei().slice(11);
-      if (r.data) S = r.data; else applyLocal(S, o);
+      qSet(qGet().filter(x => !ids.includes(x.id))); netErr = ""; backoff = 0; savedAt = taipei().slice(11);
+      if (r.data) S = r.data; else grp.forEach(x => applyLocal(S, x));
       lastMs = { all: performance.now() - t0, srv: r.ms };
-      if (r.msg && !stream) toast(esc(r.msg), "ok");
+      if (r.msg && !stream && o.action !== "count") toast(esc(r.msg), "ok");
     } else if (isAuth(r)) { net = false; me = null; localStorage.removeItem("jf-user"); render(); return toast("密碼不對，請重新登入。還沒上傳的都留在這支手機", "bad"); }
     else if (r.retry) { netErr = r.err; again = 1; }
-    else { qSet(qGet().map(x => x.id === o.id ? { ...x, err: r.err || "失敗" } : x)); toast("有一筆沒存進去，請看最上面", "bad"); }
+    else { qSet(qGet().map(x => ids.includes(x.id) ? { ...x, err: r.err || "失敗" } : x)); toast("有一筆沒存進去，請看最上面", "bad"); }
   } catch (e) { netErr = "連不上網路"; again = 1; }
   net = false; rebuild(); softRender(); netBar();
   if (again) { backoff = Math.min(60, backoff * 2 || 4); netT = setTimeout(pump, backoff * 1000); } else pump();
+}
+// 要馬上知道結果的動作（開始／結束盤點、停用名字）：不排隊，等前面都傳完才做
+async function direct(action, payload, b, label) {
+  if (net || waiting().length) { toast("還有紀錄在上傳，等上面變綠色再按", "warn"); return false; }
+  net = true; const old = b && b.textContent; if (b) { b.disabled = true; b.textContent = label || "處理中…"; }
+  const r = await api(action, payload, { rid: uid() }).catch(() => ({ ok: false, err: "連不上網路，沒有完成" })); net = false;
+  if (r.ok) { S = r.data; rebuild(); render(); toast(esc(r.msg), "ok"); } else { if (b) { b.disabled = false; b.textContent = old; } toast(esc(r.err), "bad"); }
+  pump(); return r.ok;
 }
 window.retryNow = () => { backoff = 0; pump(); };
 window.failRetry = id => { qSet(qGet().map(x => { if (x.id === id) delete x.err; return x; })); rebuild(); render(); pump(); };
@@ -143,7 +157,7 @@ function netHtml() {
   return ["", savedAt ? `✅ 全部存好了（${savedAt}）` : "✅ 沒有等待上傳的紀錄", ""];
 }
 function netBar() { const e = $("#net"); if (!e) return; const [k, t, b] = netHtml(); e.className = "net " + k; e.innerHTML = `<span>${t}</span>${b}`; }
-const ACT = { lend: "借出", return: "歸還", report: "回報問題", resolve: "問題處理完", maint: "整備", register: "補登記", repair: "送修", repairBack: "維修驗收" };
+const ACT = { lend: "借出", return: "歸還", report: "回報問題", resolve: "問題處理完", maint: "整備", register: "補登記", repair: "送修", repairBack: "維修驗收", handover: "交班", count: "盤點" };
 function failHtml() {
   const f = qGet().filter(o => o.err); if (!f.length) return "";
   return `<div class="card" style="border-color:var(--bad)"><h3 style="color:var(--bad)">❌ ${f.length} 筆沒存進去</h3>${f.map(o => { const p = o.payload, cs = p.codes || (p.items || []).map(x => x.code); if (!cs.length && p.code) cs.push(p.code);
@@ -156,7 +170,7 @@ addEventListener("pointerdown", () => ptr = Infinity, true);
 document.addEventListener("touchstart", () => {}, { passive: true });   // iPhone 要有這行，按鈕按下才會變色
 function softRender() {
   clearTimeout(softT); const a = document.activeElement;
-  if ((a && /^(INPUT|SELECT)$/.test(a.tagName) && a.type !== "checkbox") || Date.now() - ptr < 400) { softT = setTimeout(softRender, 500); return; }
+  if ((a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.type !== "checkbox") || Date.now() - ptr < 400) { softT = setTimeout(softRender, 500); return; }
   render();
 }
 // 後端還沒回應前，先在手機上算出結果（規則跟 Code.gs 一樣）
@@ -166,17 +180,20 @@ function applyLocal(X, o) {
   const add = (a, t) => { if (!a.includes(t)) a.push(t); }, jn = (...x) => x.filter(Boolean).join("；");
   const chg = (d, s) => { d.cs = s; d.csDate = T; d.csBy = o.user; if (s === "已充飽") d.charge = T; };
   const lack = p.missing && p.missing.length ? "缺：" + p.missing.join("、") : "";
+  if (o.action === "handover") X.hand = { at: o.at, who: o.user, ...p };
+  if (o.action === "count" && X.stock && X.stock.id === p.sid) p.items.forEach(({ code: c }) => { const k = X.stock, d = g(c); if (k.done[c] || k.extra.some(e => e.code === c)) return;
+    if (k.codes.includes(c)) k.done[c] = [o.at, o.user]; else k.extra.push({ code: c, old: d ? d.old : "", at: o.at, who: o.user, note: d ? "已登記，不在這次範圍" : "沒登記" }); });
   if (o.action === "lend") p.codes.forEach(c => { g(c).status = "借出"; X.open.push({ id: "上傳中", code: c, borrower: p.borrower, unit: p.unit || "", out: p.backfill ? p.outDate : T, due: p.due, backfill: p.backfill, reports: "" }); });
   if (o.action === "return") p.items.forEach(it => { const d = g(it.code); X.open = X.open.filter(l => l.code !== it.code); if (it.missing.length) add(d.tags, "缺件"); if (it.issue) add(d.tags, "損壞");
     d.detail = d.tags.length ? jn(d.detail.replace(/借用中回報：[^；]*/g, "").replace(/^；|；$/g, ""), it.missing.length ? "缺：" + it.missing.join("、") : "", it.issue) : ""; d.status = st("在庫", d.tags); d.returned = T; chg(d, "待充"); });
   if (o.action === "report") { const d = g(p.code), t0 = [...p.tags]; if (lack) add(t0, "缺件"); const s = jn(lack, p.issue) || t0.join("、"), l = X.open.find(x => x.code === p.code); t0.forEach(t => add(d.tags, t));
     if (l) { l.reports += s; d.detail = jn(d.detail, "借用中回報：" + s); } else { d.detail = jn(d.detail, s); d.status = st(d.status, d.tags); } }
-  if (o.action === "resolve") p.codes.forEach(c => { const d = g(c), clr = p.tags && p.tags.length ? p.tags : d.tags; d.tags = d.tags.filter(t => !clr.includes(t)); if (!d.tags.length) d.detail = ""; d.status = st(d.status === "待處理" ? "在庫" : d.status, d.tags); });
+  if (o.action === "resolve") p.codes.forEach(c => { const d = g(c), clr = (p.tags && p.tags.length ? p.tags : d.tags).filter(t => X.admin || t !== "待確認"); d.tags = d.tags.filter(t => !clr.includes(t)); if (!d.tags.length) d.detail = ""; d.status = st(d.status === "待處理" ? "在庫" : d.status, d.tags); });
   if (o.action === "maint") p.codes.forEach(c => { const d = g(c); if (["借出", "維修中"].includes(d.status)) return;
     if (p.task === "充電") chg(d, p.result); if (p.task === "系統重灌") d.reimage = T;
     if (p.task === "校時檢查") { d.clock = T; if (p.result === "時間跑掉") { d.drifts.push(T); add(d.tags, "時間跑掉"); d.detail = jn(d.detail, "時間跑掉 " + T); } else d.tags = d.tags.filter(t => t !== "時間跑掉"); d.status = st(d.status, d.tags); } });
   if (o.action === "register" && !g(p.code)) { const tags = [...p.tags], old = p.old.trim(), dup = old ? X.devices.filter(d => d.old.toUpperCase() === old.toUpperCase()) : [];
-    if (dup.length) add(tags, "舊編號重複"); dup.forEach(d => { add(d.tags, "舊編號重複"); d.detail = jn(d.detail, "舊編號跟 " + p.code + " 撞名"); });
+    if (!X.admin) add(tags, "待確認"); if (dup.length) add(tags, "舊編號重複"); dup.forEach(d => { add(d.tags, "舊編號重複"); d.detail = jn(d.detail, "舊編號跟 " + p.code + " 撞名"); });
     X.devices.push({ code: p.code, old, name: p.name, note: "", status: st("在庫", tags), tags, detail: dup.length ? "舊編號跟 " + dup.map(d => d.code).join("、") + " 撞名" : "", charge: "", cs: "", csDate: "", csBy: "", reimage: "", clock: "", drifts: [], returned: "" }); }
   if (o.action === "repair") (p.codes || [p.code]).forEach(c => g(c).status = "維修中");
   if (o.action === "repairBack") { const d = g(p.code); d.tags = d.tags.filter(t => !["損壞", "開機異常"].includes(t)); if (lack) add(d.tags, "缺件"); if (!p.bootOk) add(d.tags, "開機異常"); if (!p.clockOk) { add(d.tags, "時間跑掉"); d.drifts.push(T); }
@@ -321,9 +338,12 @@ function handle(input) {
   if (!D) return;
   const r = find(input);
   if (r.err) return toast(r.err, "bad");
+  if (tab === "盤點" && r.multi) return toast("舊編號撞名，盤點請掃產編", "warn");
+  if (tab === "盤點" && r.unknown) return countOne(r.unknown);
   if (r.multi) { focusCode = null; pick = r.multi; tab = "查詢"; render(); return toast("舊編號撞名，請選一台（建議改掃產編）", "warn"); }
-  if (r.unknown) { tab = "查詢"; focusCode = null; newCode = r.unknown; render(); return toast("這個產編還沒登記", "warn"); }
+  if (r.unknown) { toast("這個產編還沒登記", "warn"); backTab = tab; tab = "查詢"; focusCode = null; pick = null; newCode = r.unknown; regOpen = false; rg = { o: "", n: "", t: [] }; return render(); }
   const d = r.d, st = shown(d);
+  if (tab === "盤點") return countOne(d.code);
   if (tab === "借出") {
     if (lendList.includes(d.code)) return toast(`${nm(d)} 已經在清單裡`);
     if (d.status === "借出") { const l = loanOf(d.code); return toast(`${nm(d)} 已借給 ${l ? l.borrower : "?"}，要先歸還`, "bad"); }
@@ -341,7 +361,14 @@ function handle(input) {
   } else { tab = "查詢"; focusCode = d.code; focusForm = null; pick = null; newCode = null; }
   render();
 }
-let pick = null, newCode = null;
+let pick = null, newCode = null, backTab = "", regOpen = false;
+function countOne(c) {
+  const k = D.stock, d = dev(c), n = d ? nm(d) : c; if (!k) return toast("還沒開始盤點，請管理者先按開始", "warn");
+  const x = k.done[c] || (k.extra.find(e => e.code === c) ? [k.extra.find(e => e.code === c).at, k.extra.find(e => e.code === c).who] : null);
+  if (x) return toast(`${esc(n)} 已經盤過（${x[0].slice(11)} ${esc(x[1])}）`);
+  const need = k.codes.includes(c); if (!call("count", { sid: k.id, items: [{ code: c }] }, need ? `✓ ${esc(n)}（${Object.keys(k.done).length + 1}／${k.codes.length}）` : " ")) return;
+  if (!need) toast(`多出：${esc(n)} ${d ? "不在這次範圍" : "沒登記"}，已記下`, "warn");
+}
 
 /* ====================== 畫面 ====================== */
 function toast(t, k = "") {
@@ -351,9 +378,9 @@ function render() {
   const app = $("#app");
   if (!me) { app.innerHTML = vLogin(); return; }
   if (!D) { app.innerHTML = `<div class="login">${loadErr ? `<p>${esc(loadErr)}</p><button class="pri big" onclick="boot()">再試一次</button>` : "載入資料中…"}${qGet().length ? `<p class="small">這支手機還有 ${qGet().length} 筆沒上傳，連上後會自動傳。</p>` : ""}</div>`; return; }
-  app.innerHTML = `<div class="top"><header><b>教發設備借還</b>${DEMO ? '<span class="demo">示範模式</span>' : ""}<span class="u">${esc(me.name)}</span><button id="rf" onclick="refresh()">更新</button><button onclick="logout()">登出</button></header>
-  <nav>${["借出", "歸還", "查詢", "整備", "問題", "總覽"].map(t => { const c = t === "問題" ? D.devices.filter(d => (d.tags || []).length).length : 0; return `<button class="${t === tab ? "on" : ""}" onclick="go('${t}')">${t}${c ? `<span class="badge">${c}</span>` : ""}</button>`; }).join("")}</nav><div id="net" class="net"></div></div>
-  <main>${failHtml()}${!["總覽", "問題"].includes(tab) ? camHtml() : ""}${({ 借出: vLend, 歸還: vRet, 查詢: vQuery, 整備: vMaint, 問題: vProb, 總覽: vAll })[tab]()}</main>`;
+  app.innerHTML = `<div class="top"><header><b>教發設備借還</b>${DEMO ? '<span class="demo">示範模式</span>' : ""}<span class="u">${esc(me.name)}${D.admin ? ' <span class="role">管理者</span>' : ""}</span><button id="rf" onclick="refresh()">更新</button><button onclick="logout()">登出</button></header>
+  <nav>${["借出", "歸還", "查詢", "整備", "盤點", "問題", "總覽"].map(t => { const c = t === "問題" ? D.devices.filter(d => (d.tags || []).length).length : 0; return `<button class="${t === tab ? "on" : ""}" onclick="go('${t}')">${t}${c ? `<span class="badge">${c}</span>` : ""}</button>`; }).join("")}</nav><div id="net" class="net"></div></div>
+  <main>${failHtml()}${handCard()}${!["總覽", "問題"].includes(tab) ? camHtml() : ""}${({ 借出: vLend, 歸還: vRet, 查詢: vQuery, 整備: vMaint, 盤點: vStock, 問題: vProb, 總覽: vAll })[tab]()}</main>`;
   netBar(); const slot = $("#vidslot"); if (slot) { slot.replaceWith(camEl); camEl.play().catch(() => {}); }
 }
 function camHtml() {
@@ -362,11 +389,16 @@ function camHtml() {
   <div class="row" style="margin-top:8px"><input id="manual" placeholder="或手動輸入產編／舊編號" onkeydown="if(event.key==='Enter'){handle(this.value);this.value=''}"><button onclick="handle($('#manual').value)">送出</button>${stream ? `${camCaps().torch ? `<button onclick="camTorch()">${torch ? "關燈" : "開燈"}</button>` : ""}<button onclick="camStop()">關相機</button>` : ""}</div>
   <div class="hist">${histHtml()}</div></div>`;
 }
+let lg = null;   // 密碼對了之後：{pass, people, admin}
 function vLogin() {
+  const left = qGet().length ? `<p class="small">這支手機還有 ${qGet().length} 筆沒上傳，登入後會自動傳。</p>` : "";
+  if (lg) return `<div class="login"><h2>你是誰？${lg.admin ? ' <span class="role">管理者</span>' : ""}</h2>
+  ${lg.people.map((n, i) => `<button class="big" style="margin-bottom:8px" onclick="pickName(${i},this)">${esc(n)}</button>`).join("")}
+  <label>${lg.people.length ? "名單上沒有我" : "你的名字"}</label><div class="row"><input id="ln" placeholder="例：小明"><button class="pri" onclick="pickName(-1,this)">登入</button></div>
+  <p><button class="sm" onclick="lg=null;render()">← 重打密碼</button></p>${left}</div>`;
   return `<div class="login"><h2>教發設備借還</h2>${DEMO ? '<p class="small">示範模式：資料是假的，只存在這支手機。密碼隨便打。</p>' : ""}
-  <label>你的名字</label><input id="ln" placeholder="例：小明">
-  <label>共用密碼</label><input id="lp" type="password" placeholder="問管理員">
-  <div style="margin-top:14px"><button class="pri big" id="lb" onclick="login()">登入</button></div>${qGet().length ? `<p class="small">這支手機還有 ${qGet().length} 筆沒上傳，登入後會自動傳。</p>` : ""}</div>`;
+  <label>密碼</label><input id="lp" type="password" placeholder="共用密碼；管理者用管理者密碼" onkeydown="if(event.key==='Enter')login()">
+  <div style="margin-top:14px"><button class="pri big" id="lb" onclick="login()">下一步</button></div>${left}</div>`;
 }
 function itemLine(d, extra = "", rm = "") {
   return `<div class="item"><div class="row"><div style="flex:1"><b>${esc(nm(d))}</b> ${tag(shown(d))} ${tagsHtml(d)}<div class="small">${esc(typeOf(d))}｜<span class="mono">${d.code}</span></div>${extra}</div>${rm}</div></div>`;
@@ -386,7 +418,7 @@ let sv = {};
 async function doLend() {
   if (!sv.fB) return toast("請填借用人", "bad");
   if (sv.bk && !sv.fR) return toast("事後補登要寫原因", "bad");
-  const ok = await call("lend", { codes: lendList, borrower: sv.fB, unit: sv.fU, purpose: sv.fP, due: sv.fD || D.today, backfill: !!sv.bk, outDate: sv.fO || addDays(-1), reason: sv.fR });
+  const ok = call("lend", { codes: lendList, borrower: sv.fB, unit: sv.fU, purpose: sv.fP, due: sv.fD || D.today, backfill: !!sv.bk, outDate: sv.fO || addDays(-1), reason: sv.fR });
   if (ok) { lendList = []; sv = {}; render(); }
 }
 function vRet() {
@@ -400,20 +432,25 @@ function vRet() {
     return `<div class="item small"><b style="color:var(--ink)">${esc(nm(d))}</b>｜${esc(o.borrower)}｜應還 ${o.due} ${o.due < D.today ? tag("逾期") : ""}${o.backfill ? tag("補登") : ""}</div>`; }).join("") || '<p class="small">沒有</p>'}</div>`;
 }
 window.tog = (i, a) => { const m = retList[i].missing; retList[i].missing = m.includes(a) ? m.filter(x => x !== a) : [...m, a]; render(); };
-async function doRet() { if (await call("return", { items: retList })) { retList = []; render(); } }
+async function doRet() { if (call("return", { items: retList })) { retList = []; render(); } }
 function vQuery() {
   if (pick) return `<div class="card"><h3>舊編號撞名，請選一台</h3>${pick.map(d => `<div class="item"><button onclick="focusCode='${d.code}';pick=null;render()" style="width:100%;text-align:left">${esc(d.old)}｜${esc(d.name)}<br><span class="mono">${d.code}</span></button></div>`).join("")}</div>`;
-  if (newCode) return `<div class="card"><h3>補登記 <span class="mono">${newCode}</span></h3><p class="small">類別 ${cat(newCode)}、${newCode.slice(9, 12)} 學年度</p>
+  if (newCode && !regOpen) { const near = D.devices.filter(d => [...d.code].filter((x, i) => x !== newCode[i]).length === 1).slice(0, 3);
+    return `<div class="card" style="border-color:var(--warn)"><h3>查不到這台，要新增嗎？</h3><div class="mono" style="font-size:18px">${newCode}</div>
+    ${near.length ? `<p style="color:var(--warn)">⚠️ 跟 ${near.map(d => `<b>${esc(nm(d))}</b>（${d.code.slice(-4)}）`).join("、")} 只差 1 碼，可能是看錯。請對一下標籤。</p>` : '<p class="small">請先對一下標籤上的 16 碼。</p>'}
+    <div class="row"><button style="flex:1" onclick="regCancel()">看錯了，重掃</button><button class="pri" style="flex:1" onclick="regOpen=true;rg.n=rg.n||guessName(newCode);render()">號碼正確，新增</button></div></div>`; }
+  if (newCode) return `<div class="card"><h3>新增裝置 <span class="mono">${newCode}</span></h3><p class="small">類別 ${cat(newCode)}、${newCode.slice(9, 12)} 學年度。${D.admin ? "管理者新增，直接生效。" : "新增後會標「待確認」，管理者看過才算正式；這段時間可以照常借用。"}</p>
+    <label>類型</label><div class="chips">${TYPES.map(([x, n]) => `<button class="chip ${rg.n.startsWith(n) ? "on" : ""}" onclick="rg.n='${n}'+(rg.n.includes('＋')?rg.n.slice(rg.n.indexOf('＋')):'');render()">${x}</button>`).join("")}</div>
     <label>舊編號（沒有就空白）</label><input id="nO" value="${esc(rg.o)}" oninput="rg.o=this.value;const w=$('#dupw');const n=D.devices.filter(d=>this.value.trim()&&d.old.toUpperCase()===this.value.trim().toUpperCase());w.innerHTML=n.length?'⚠️ 舊編號跟 '+n.map(d=>d.code).join('、')+' 撞名，登記後兩台都會標「舊編號重複」':''">
     <div id="dupw" class="small" style="color:var(--warn)"></div>
     <label>品名（配件用「＋」接，例：平板＋充電器＋Type-C Hub）</label><input id="nN" value="${esc(rg.n)}" oninput="rg.n=this.value">
-    <label>有問題就點（可以多選）</label><div class="chips">${TAGLIST().filter(t => t !== "舊編號重複").map(t => `<button class="chip ${rg.t.includes(t) ? "sel" : ""}" onclick="rg.t=rg.t.includes('${t}')?rg.t.filter(x=>x!=='${t}'):[...rg.t,'${t}'];render()">${t}</button>`).join("")}</div>
-    <div style="margin-top:12px"><button class="pri big" onclick="doReg()">登記</button></div></div>`;
+    <label>有問題就點（可以多選）</label><div class="chips">${TAGLIST().filter(t => t !== "舊編號重複" && t !== "待確認").map(t => `<button class="chip ${rg.t.includes(t) ? "sel" : ""}" onclick="rg.t=rg.t.includes('${t}')?rg.t.filter(x=>x!=='${t}'):[...rg.t,'${t}'];render()">${t}</button>`).join("")}</div>
+    <div style="margin-top:12px"><button class="pri big" onclick="doReg()">新增這台</button></div><p><button class="sm" onclick="regCancel()">取消</button></p></div>`;
   if (!focusCode) return `<div class="card small">掃一台設備，看它的狀態、借給誰、整備紀錄，也可以回報缺件、送修。</div>`;
   const d = dev(focusCode), l = loanOf(d.code), r = reimage(d), p = drift(d), acc = accOf(d);
   let form = "";
   if (focusForm === "report") form = `<div class="card"><h3>回報缺件／問題</h3><p class="small">${l ? "這台借給 " + esc(l.borrower) + "，會記在借用單上，歸還時提醒" : "缺件、損壞、開機異常會變「待處理」（不能借）；其他標籤只提醒"}</p>
-    <label>什麼問題（點選，可以多選）</label><div class="chips">${TAGLIST().filter(t => t !== "缺件").map(t => `<button class="chip ${rp.t.includes(t) ? "sel" : ""}" onclick="rp.t=rp.t.includes('${t}')?rp.t.filter(x=>x!=='${t}'):[...rp.t,'${t}'];render()">${t}</button>`).join("")}</div>
+    <label>什麼問題（點選，可以多選）</label><div class="chips">${TAGLIST().filter(t => t !== "缺件" && t !== "待確認").map(t => `<button class="chip ${rp.t.includes(t) ? "sel" : ""}" onclick="rp.t=rp.t.includes('${t}')?rp.t.filter(x=>x!=='${t}'):[...rp.t,'${t}'];render()">${t}</button>`).join("")}</div>
     ${acc.length ? `<label>少了哪些配件（點了變紅＝缺）</label><div class="chips">${acc.map(a => `<button class="chip ${rp.m.includes(a) ? "miss" : ""}" onclick="rp.m=rp.m.includes('${esc(a)}')?rp.m.filter(x=>x!=='${esc(a)}'):[...rp.m,'${esc(a)}'];render()">${esc(a)}</button>`).join("")}</div>` : `<label style="display:flex;gap:6px;color:var(--ink)"><input type="checkbox" style="width:auto" ${rp.t.includes("缺件") ? "checked" : ""} onchange="rp.t=this.checked?[...rp.t,'缺件']:rp.t.filter(x=>x!=='缺件')">有缺件（品名沒寫配件，請在說明寫缺什麼）</label>`}
     <label>說明（選填）</label><input value="${esc(rp.i)}" oninput="rp.i=this.value" placeholder="例：螢幕裂痕">
     <label>什麼時候發現</label><select onchange="rp.w=this.value">${["整理時", "借用人使用中回報", "歸還後發現", "盤點時"].map(x => `<option ${x === rp.w ? "selected" : ""}>${x}</option>`).join("")}</select>
@@ -427,20 +464,93 @@ function vQuery() {
     ${l ? `<div class="small">借給 ${esc(l.borrower)}（${esc(l.unit)}），${l.out} 借出，應還 ${l.due} ${l.backfill ? tag("補登") : ""}</div>` : ""}
     <div class="small" style="margin-top:6px">充電：${chargeOf(d) ? tag(chargeOf(d)) + " " + chargeWhy(d) : "沒紀錄"}｜上次充飽：${d.charge || "沒紀錄"}｜系統重灌到期：${r ? r.due + "（剩 " + r.left + " 天）" : "沒紀錄"}｜時間跑掉 ${(d.drifts || []).length} 次${p ? "，平均每 " + p.avg + " 天" : ""}</div>
     <div class="chips" style="margin-top:10px"><button class="sm" onclick="openForm('report')">回報缺件／問題</button>
-      ${(d.tags || []).map(t => `<button class="sm" onclick="call('resolve',{codes:['${d.code}'],tags:['${t}']})">「${t}」處理完</button>`).join("")}
+      ${(d.tags || []).filter(t => t !== "待確認" || D.admin).map(t => `<button class="sm" onclick="call('resolve',{codes:['${d.code}'],tags:['${t}']})">${t === "待確認" ? "確認這台沒問題" : `「${t}」處理完`}</button>`).join("")}
       ${d.status === "在庫" || d.status === "待處理" ? `<button class="sm" onclick="doRepair()">送修</button>` : ""}
       ${d.status === "維修中" ? `<button class="sm" onclick="openForm('back')">維修回來驗收</button>` : ""}</div></div>${form}`;
 }
 let rp = { m: [], t: [], i: "", w: "整理時", boot: true, clock: true, reim: false };
 window.openForm = f => { focusForm = f; rp = { m: [], t: [], i: "", w: "整理時", boot: true, clock: true, reim: false }; render(); };
-async function doReport() { if (!rp.t.length && !rp.m.length && !rp.i.trim()) return toast("請點選問題或寫說明", "bad"); if (await call("report", { code: focusCode, tags: rp.t, missing: rp.m, issue: rp.i, when: rp.w })) { focusForm = null; render(); } }
-async function doBack() { if (await call("repairBack", { code: focusCode, missing: rp.m, bootOk: rp.boot, clockOk: rp.clock, reimaged: rp.reim, note: rp.i })) { focusForm = null; render(); } }
+async function doReport() { if (!rp.t.length && !rp.m.length && !rp.i.trim()) return toast("請點選問題或寫說明", "bad"); if (call("report", { code: focusCode, tags: rp.t, missing: rp.m, issue: rp.i, when: rp.w })) { focusForm = null; render(); } }
+async function doBack() { if (call("repairBack", { code: focusCode, missing: rp.m, bootOk: rp.boot, clockOk: rp.clock, reimaged: rp.reim, note: rp.i })) { focusForm = null; render(); } }
 async function doRepair() { const reason = prompt("送修原因？", "開不了機"); if (reason) await call("repair", { code: focusCode, reason }); }
+const TYPES = [["平板", "平板"], ["筆電", "筆記型電腦"], ["高規筆電", "高規筆電"], ["工作站", "數位剪輯工作站"], ["其他", "其他"]];
+const guessName = c => cat(c) === "99" ? "平板" : cat(c) === "03" ? "筆記型電腦" : cat(c) === "02" ? "高規筆電" : "";
+window.regCancel = () => { newCode = null; regOpen = false; tab = backTab || tab; backTab = ""; render(); };
 let rg = { o: "", n: "", t: [] };
-async function doReg() { const ok = await call("register", { code: newCode, old: rg.o, name: rg.n, tags: rg.t }); if (ok) { focusCode = newCode; newCode = null; rg = { o: "", n: "", t: [] }; render(); } }
+async function doReg() {
+  if (!rg.n.trim()) return toast("請選類型", "bad"); const c = newCode, b = backTab;
+  if (!call("register", { code: c, old: rg.o, name: rg.n, tags: rg.t }, "已新增" + (D.admin ? "" : "，等管理者確認"))) return;
+  newCode = null; regOpen = false; backTab = ""; rg = { o: "", n: "", t: [] };
+  if (["借出", "整備"].includes(b)) { tab = b; handle(c); } else if (b === "盤點") { tab = b; render(); } else { focusCode = c; render(); }   // 回到原本在做的事
+}
+/* ---------- 交班：進度跟著設備，下一位打開就看到 ---------- */
+const names = ds => ds.map(nm).sort((a, b) => a.localeCompare(b, "zh-Hant", { numeric: true })).join("、");
+let hoOpen = false;
+const chargeSets = () => ["已充飽", "充電中", "待充"].map(s => [s, D.devices.filter(d => chargeOf(d) === s)]);
+const handKey = h => h.at + "|" + h.who;
+function handCard() {
+  const h = D.hand; if (!h || h.who === me.name || localStorage.getItem("jf-hand") === handKey(h)) return "";
+  const sets = chargeSets(), left = sets.slice(1).filter(([, ds]) => ds.length);
+  return `<div class="card" style="border-color:var(--pri);background:#eff6ff"><h3>📋 ${esc(h.who)} 交班（${esc(h.at.slice(5))}）</h3>${h.note ? `<div style="white-space:pre-wrap;margin-bottom:6px">留言：${esc(h.note)}</div>` : ""}
+  ${left.map(([s, ds]) => `<div class="codes">${tag(s)} <b>${ds.length} 台</b> ${esc(names(ds))}</div>`).join("") || '<div class="small">充電都做完了</div>'}
+  <p class="small">台數是現在的狀態。</p><div class="row"><button class="pri" onclick="handSeen();go('整備')">接著做整備</button><button onclick="handSeen()">知道了</button></div></div>`;
+}
+window.handSeen = () => { localStorage.setItem("jf-hand", handKey(D.hand)); render(); };
+function vHand() {
+  if (!hoOpen) return `<div class="card row"><div style="flex:1"><b>要下班了？</b><div class="small">把進度和留言交給下一位</div></div><button class="pri" onclick="hoOpen=true;render()">交班</button></div>`;
+  const bad = D.devices.filter(d => d.status === "待處理");
+  return `<div class="card" style="border-color:var(--pri)"><h3>交班</h3>${[...chargeSets(), ["待處理", bad]].map(([s, ds]) => `<div class="codes">${tag(s)} <b>${ds.length} 台</b> ${esc(names(ds))}</div>`).join("")}
+  ${maintList.length || lendList.length || retList.length ? `<p style="color:var(--bad)">⚠️ 還有掃了沒送出的：${[["整備", maintList], ["借出", lendList], ["歸還", retList]].filter(x => x[1].length).map(x => `${x[0]} ${x[1].length} 台`).join("、")}。請先送出再交班。</p>` : ""}
+  <label>留言給下一位（可空白）</label><textarea oninput="sv.hN=this.value" placeholder="例：P-16 以後還沒插電，3 號充電車">${esc(sv.hN || "")}</textarea>
+  <div class="row" style="margin-top:10px"><button class="pri" style="flex:1" onclick="doHand()">確認交班</button><button onclick="hoOpen=false;render()">取消</button></div></div>`;
+}
+window.doHand = () => { const f = ds => ds.length + " 台" + (ds.length ? "：" + names(ds) : ""), [a, b, c] = chargeSets().map(x => f(x[1]));
+  if (call("handover", { full: a, on: b, wait: c, bad: f(D.devices.filter(d => d.status === "待處理")), note: (sv.hN || "").trim() }, "交班已記下")) { hoOpen = false; sv.hN = ""; render(); } };
+
+/* ---------- 盤點：應有清單掃到打勾，清單外列為多出 ---------- */
+let ksel = new Set(), kname = "";
+const grpOf = d => typeOf(d) + " " + ((d.old.match(/^[A-Za-z]+/) || ["沒舊編號"])[0].toUpperCase());
+function vStock() {
+  const k = D.stock, past = (D.stocks || []).length ? `<div class="card"><h3>之前的盤點</h3>${D.stocks.map((x, i) => `<div class="item row"><div style="flex:1"><b>${esc(x.name)}</b><div class="small">${esc(x.end)}｜應盤 ${x.need}、已盤 ${x.done}、缺少 ${x.miss}、多出 ${x.extra}</div></div><button class="sm" onclick="expPast(${i},this)">匯出</button></div>`).join("")}</div>` : "";
+  if (!k) {
+    if (!D.admin) return `<div class="card"><h3>目前沒有盤點</h3><p class="small">${D.adminSet ? "請管理者用管理者密碼登入後開始。" : "管理者密碼還沒設定，設定後才能開始盤點。"}開始後大家都可以一起掃。</p></div>${past}`;
+    const gs = {}; D.devices.forEach(d => (gs[grpOf(d)] = gs[grpOf(d)] || []).push(d)); const ks = Object.keys(gs).sort(), n = ks.filter(x => ksel.has(x)).reduce((a, x) => a + gs[x].length, 0);
+    return `<div class="card"><h3>開始一場盤點</h3><label>名稱</label><input value="${esc(kname)}" oninput="kname=this.value" placeholder="${D.today} 盤點">
+    <label>盤哪些（可以多選）</label><div class="chips"><button class="chip ${ks.every(x => ksel.has(x)) ? "on" : ""}" onclick="kAll()">全部 ${D.devices.length}</button>${ks.map(x => `<button class="chip ${ksel.has(x) ? "on" : ""}" onclick="ksel.has('${x}')?ksel.delete('${x}'):ksel.add('${x}');render()">${x}（${gs[x].length}）</button>`).join("")}</div>
+    <div style="margin-top:12px"><button class="pri big" ${n ? "" : "disabled"} onclick="startStock(this)">開始盤點 ${n} 台</button></div></div>${past}`;
+  }
+  const r = stockRows(), pct = k.codes.length ? Math.round(r.done.length / k.codes.length * 100) : 0;
+  return `<div class="card"><h3>${esc(k.name)}</h3><div class="small">${esc(k.scope)}｜${esc(k.who)} ${esc(k.at.slice(5))} 開始</div><div class="bar"><i style="width:${pct}%"></i></div>
+  <div class="grid"><div>已盤<b>${r.done.length}／${k.codes.length}</b></div><div>還沒盤到<b>${r.miss.length}</b></div><div>多出<b>${r.extra.length}</b></div></div>
+  <div class="row" style="margin-top:10px"><button style="flex:1" onclick="expNow()">匯出目前結果</button>${D.admin ? `<button class="pri" style="flex:1" onclick="endStock(this)">結束盤點</button>` : ""}</div></div>
+  <div class="card"><h3>還沒盤到 ${r.miss.length} 台</h3><div class="codes">${r.miss.map(x => esc(x.old || x.code)).join("、") || "都盤到了 👍"}</div></div>
+  ${r.away.length ? `<div class="card"><h3>借出或維修中 ${r.away.length} 台</h3><p class="small">不在現場是正常的，不算缺少。</p><div class="codes">${r.away.map(x => esc((x.old || x.code) + "（" + x.res + "）")).join("、")}</div></div>` : ""}
+  <div class="card"><h3>多出 ${r.extra.length} 台</h3>${r.extra.map(x => `<div class="item small"><b style="color:var(--ink)">${esc(x.old || "")}</b> <span class="mono">${esc(x.code)}</span>｜${esc(x.note)}｜${esc(x.who)}${dev(x.code) ? "" : ` <button class="sm" onclick="regFrom('${esc(x.code)}')">新增這台</button>`}</div>`).join("") || '<p class="small">沒有</p>'}</div>
+  <div class="card"><h3>剛盤到的</h3>${r.done.slice(0, 10).map(x => `<div class="item small"><b style="color:var(--ink)">${esc(x.old || x.code)}</b>｜${esc(x.at.slice(11))} ${esc(x.who)}</div>`).join("") || '<p class="small">開相機連續掃，掃到就打勾。</p>'}</div>`;
+}
+function stockRows() {
+  const k = D.stock, by = (a, b) => (a.old || a.code).localeCompare(b.old || b.code, "zh-Hant", { numeric: true }), mk = (c, res, at = "", who = "", note = "") => ({ code: c, old: (dev(c) || { old: "" }).old, res, at, who, note });
+  const left = k.codes.filter(c => !k.done[c]).map(c => { const d = dev(c), s = d ? d.status : ""; return mk(c, s === "借出" ? "借出中" : s === "維修中" ? "維修中" : "缺少"); }).sort(by);
+  return { done: Object.entries(k.done).map(([c, x]) => mk(c, "已盤", x[0], x[1])).sort((a, b) => b.at.localeCompare(a.at)), miss: left.filter(x => x.res === "缺少"), away: left.filter(x => x.res !== "缺少"), extra: k.extra.map(e => ({ ...mk(e.code, "多出", e.at, e.who, e.note), old: e.old })) };
+}
+window.kAll = () => { const ks = [...new Set(D.devices.map(grpOf))]; ks.every(x => ksel.has(x)) ? ksel.clear() : ks.forEach(x => ksel.add(x)); render(); };
+window.startStock = async b => { const all = [...new Set(D.devices.map(grpOf))], s = all.every(x => ksel.has(x)) ? "全部" : [...ksel].join("、"); if (await direct("stockStart", { name: kname.trim() || D.today + " 盤點", scope: s, codes: D.devices.filter(d => ksel.has(grpOf(d))).map(d => d.code) }, b, "開始中…")) { ksel.clear(); kname = ""; render(); } };
+window.endStock = b => { const r = stockRows(); if (confirm(`結束盤點？\n已盤 ${r.done.length}、缺少 ${r.miss.length}、多出 ${r.extra.length}\n結束後不能再掃，請先確認其他手機都上傳完了。`)) direct("stockEnd", { sid: D.stock.id }, b, "結束中…"); };
+window.regFrom = c => { backTab = "盤點"; tab = "查詢"; focusCode = null; pick = null; newCode = c; regOpen = true; rg = { o: "", n: guessName(c), t: [] }; render(); };
+// 產編用 ="…" 包起來，Excel 才不會把 16 碼變成 3.14E+15
+function saveCsv(name, rows) {
+  const q = s => `"${String(s ?? "").replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
+  const csv = "\ufeff" + [["結果", "產編", "舊編號", "品名", "盤點人", "時間", "備註"].join(","), ...rows.map(x => [q(x.res), '"=""' + x.code + '""' + '"', q(x.old), q((dev(x.code) || {}).name), q(x.who), q(x.at), q(x.note)].join(","))].join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = name.replace(/[\\/:*?"<>|]/g, "_") + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return csv;
+}
+window.expNow = () => { const r = stockRows(); return saveCsv(D.stock.name + "（進行中）", [...r.miss, ...r.extra, ...r.away, ...r.done]); };
+window.expPast = async (i, b) => { const x = D.stocks[i]; b.disabled = true; b.textContent = "讀取中…"; const r = await api("stockReport", { sid: x.id }).catch(() => ({ ok: false, err: "連不上網路" })); b.disabled = false; b.textContent = "匯出"; if (!r.ok) return toast(esc(r.err), "bad");
+  const od = ["缺少", "多出", "借出中", "維修中", "已盤"]; saveCsv(x.name, r.rows.map(v => ({ res: v[4], code: v[2], old: v[3], who: v[5], at: v[1], note: v[6] })).sort((a, b) => od.indexOf(a.res) - od.indexOf(b.res))); };
+setInterval(() => { if (tab === "盤點" && D && D.stock && !document.hidden && !waiting().length) refresh(true); }, 20000);   // 看得到另一支手機掃的
+
 function vMaint() {
   const t = todo();
-  return `<div class="card"><h3>整備：選一種工作，連續掃</h3>
+  return `${vHand()}<div class="card"><h3>整備：選一種工作，連續掃</h3>
   <div class="chips">${["充電", "系統重灌", "校時檢查", "歸位"].map(x => `<button class="chip ${x === maintTask ? "on" : ""}" onclick="maintTask='${x}';render()">${x}</button>`).join("")}</div>
   ${maintTask === "校時檢查" ? `<div class="chips">${["正常", "時間跑掉"].map(x => `<button class="chip ${x === maintResult ? "on" : ""}" onclick="maintResult='${x}';render()">${x}</button>`).join("")}</div>` : ""}
   ${maintTask === "充電" ? `<div class="chips">${[["充電中", "剛插電"], ["已充飽", "看過，充飽了"], ["待充", "還沒充"]].map(([x, h]) => `<button class="chip ${x === chargeResult ? "on" : ""}" onclick="chargeResult='${x}';render()">${x}<span style="font-size:12px;opacity:.75">（${h}）</span></button>`).join("")}</div><p class="small">系統測不到電量，「已充飽」要看過螢幕或燈號才按。</p>` : ""}
@@ -462,7 +572,7 @@ function chargeCard(s, to) {
 }
 window.cselAll = (s, on) => { D.devices.filter(d => chargeOf(d) === s).forEach(d => on ? csel.add(d.code) : csel.delete(d.code)); render(); };
 window.chargeTo = (s, to) => { const codes = D.devices.filter(d => chargeOf(d) === s && csel.has(d.code)).map(d => d.code); if (!codes.length) return; codes.forEach(c => csel.delete(c)); call("maint", { codes, task: "充電", result: to, note: "" }, `${codes.length} 台記為「${to}」`); };
-async function doMaint() { if (await call("maint", { codes: maintList, task: maintTask, result: maintTask === "校時檢查" ? maintResult : maintTask === "充電" ? chargeResult : "完成", note: sv.mN || "" })) { maintList = []; sv.mN = ""; render(); } }
+async function doMaint() { if (call("maint", { codes: maintList, task: maintTask, result: maintTask === "校時檢查" ? maintResult : maintTask === "充電" ? chargeResult : "完成", note: sv.mN || "" })) { maintList = []; sv.mN = ""; render(); } }
 function todo() {
   const ds = D.devices;
   return { reim: ds.map(d => ({ d, r: reimage(d) })).filter(x => x.r && x.r.left <= REIMAGE_WARN).sort((a, b) => a.r.left - b.r.left),
@@ -478,14 +588,14 @@ function vProb() {
   ${groups.map(g => { const all = g.ds.every(d => sel.has(d.code));
     return `<div class="card"><div class="row"><h3 style="flex:1;margin:0"><span class="pt ${BLOCK().includes(g.t) ? "b" : ""}" style="font-size:14px">${g.t}</span> ${g.ds.length} 台</h3>
       <button class="sm" onclick="${all ? `g_sel('${g.t}',false)` : `g_sel('${g.t}',true)`}">${all ? "取消全選" : "全選"}</button>
-      <button class="sm" ${g.ds.some(d => sel.has(d.code)) ? "" : "disabled"} onclick="tagResolve('${g.t}')">所選的「${g.t}」已處理</button></div>
+      <button class="sm" ${g.ds.some(d => sel.has(d.code)) && (g.t !== "待確認" || D.admin) ? "" : "disabled"} onclick="tagResolve('${g.t}')">${g.t === "待確認" ? (D.admin ? "所選的確認沒問題" : "要管理者確認") : `所選的「${g.t}」已處理`}</button></div>
       ${g.ds.map(d => `<div class="item"><div class="row"><input type="checkbox" class="ck" ${sel.has(d.code) ? "checked" : ""} onchange="this.checked?sel.add('${d.code}'):sel.delete('${d.code}');render()">
         <div style="flex:1" onclick="focusCode='${d.code}';go('查詢')"><b>${esc(nm(d))}</b> ${tag(shown(d))} ${tagsHtml(d)}<div class="small">${esc(typeOf(d))}｜${esc(d.detail)}</div></div></div></div>`).join("")}</div>`; }).join("") || '<div class="card small">目前沒有標記問題的設備 👍</div>'}`;
 }
 window.g_sel = (t, on) => { D.devices.filter(d => (d.tags || []).includes(t)).forEach(d => on ? sel.add(d.code) : sel.delete(d.code)); render(); };
-async function tagResolve(t) { const codes = [...sel].filter(c => (dev(c).tags || []).includes(t)); if (!codes.length) return; if (!confirm(`把 ${codes.length} 台的「${t}」標成已處理？`)) return; if (await call("resolve", { codes, tags: [t] })) { sel.clear(); render(); } }
-async function batchResolve() { if (!confirm(`把所選 ${sel.size} 台的全部問題標成已處理？`)) return; if (await call("resolve", { codes: [...sel] })) { sel.clear(); render(); } }
-async function batchRepair() { const reason = prompt(`所選 ${sel.size} 台一起送修，原因？`, ""); if (!reason) return; if (await call("repair", { codes: [...sel], reason })) { sel.clear(); render(); } }
+async function tagResolve(t) { const codes = [...sel].filter(c => (dev(c).tags || []).includes(t)); if (!codes.length) return; if (!confirm(`把 ${codes.length} 台的「${t}」標成已處理？`)) return; if (call("resolve", { codes, tags: [t] })) { sel.clear(); render(); } }
+async function batchResolve() { if (!confirm(`把所選 ${sel.size} 台的全部問題標成已處理？`)) return; if (call("resolve", { codes: [...sel] })) { sel.clear(); render(); } }
+async function batchRepair() { const reason = prompt(`所選 ${sel.size} 台一起送修，原因？`, ""); if (!reason) return; if (call("repair", { codes: [...sel], reason })) { sel.clear(); render(); } }
 function vAll() {
   const all = D.devices.map(d => ({ d, s: shown(d), t: typeOf(d) })); const types = [...new Set(all.map(x => x.t))];
   const sts = ["在庫", "借出", "逾期", "待處理", "維修中", "不在現場"];
@@ -496,19 +606,28 @@ function vAll() {
   ${types.map(t => { const a = all.filter(x => x.t === t); const ins = n(a, "在庫"), out = n(a, "借出") + n(a, "逾期"); return `<tr><td>${t}</td><td><b>${a.length}</b></td><td>${ins}</td><td>${out}</td><td>${a.length - ins - out || ""}</td></tr>`; }).join("")}</table></div>
   <div class="card"><h3>${tag("逾期")} ${late.length} 台</h3>${late.map(o => `<div class="item small"><b style="color:var(--ink)">${esc(nm(dev(o.code) || { code: o.code, old: "" }))}</b>｜${esc(o.borrower)}｜應還 ${o.due}</div>`).join("") || '<p class="small">沒有</p>'}</div>
   <div class="card"><h3>${tag("待處理")} ${pend.length} 台</h3>${pend.map(x => `<div class="item small"><b style="color:var(--ink)">${esc(nm(x.d))}</b>｜${tagsHtml(x.d)} ${esc(x.d.detail)}</div>`).join("") || '<p class="small">沒有</p>'}</div>
+  ${D.admin ? `<div class="card"><h3>人員名單 ${D.people.length} 人</h3>${D.people.map((n, i) => `<div class="item row"><span style="flex:1">${esc(n)}</span>${n === me.name ? "" : `<button class="sm" onclick="offPerson(${i},this)">停用</button>`}</div>`).join("") || '<p class="small">還沒有人登入過</p>'}<p class="small">新的人第一次登入時自己打名字就會加入。</p></div>` : ""}
   <p class="small" style="text-align:center">資料日期 ${D.today}｜${DEMO ? "示範模式（假資料）" : "連線到試算表"}${lastMs ? `<br>最近一次上傳 ${(lastMs.all / 1000).toFixed(1)} 秒${lastMs.srv ? `（其中寫表 ${(lastMs.srv / 1000).toFixed(1)} 秒）` : ""}` : ""}</p>`;
 }
+
+window.offPerson = (i, b) => { const n = D.people[i]; if (confirm(`停用「${n}」？之後登入名單不會出現，舊紀錄會保留。`)) direct("person", { name: n }, b, "停用中…"); };
 
 /* ====================== 登入 ====================== */
 let loadErr = "";
 async function login() {
-  const name = $("#ln").value.trim(), pass = $("#lp").value.trim(), b = $("#lb");
-  if (!name) return toast("請輸入名字", "bad");
-  if (b.disabled) return; b.disabled = true; b.textContent = "登入中…";
-  me = { name, pass }; const r = await api("data").catch(e => ({ ok: false, err: "連不上網路" }));
-  if (!r.ok) { me = null; b.disabled = false; b.textContent = "登入"; return toast(r.err || "登入失敗", "bad"); }
-  localStorage.setItem("jf-user", JSON.stringify(me)); S = r.data; rebuild(); render(); pump();
+  const pass = $("#lp").value.trim(), b = $("#lb"); if (!pass) return toast("請輸入密碼", "bad");
+  if (b.disabled) return; b.disabled = true; b.textContent = "確認中…"; me = { name: "", pass };
+  const r = await api("people").catch(() => ({ ok: false, err: "連不上網路" })); me = null;
+  if (!r.ok) { b.disabled = false; b.textContent = "下一步"; return toast(esc(r.err || "登入失敗"), "bad"); }
+  lg = { pass, people: r.people, admin: r.admin }; render();
 }
+window.pickName = async (i, b) => {
+  const name = i < 0 ? $("#ln").value.trim() : lg.people[i]; if (!name) return toast("請輸入名字", "bad");
+  document.querySelectorAll(".login button").forEach(x => x.disabled = true); b.textContent = "登入中…"; me = { name, pass: lg.pass };
+  const r = await api("join", {}).catch(() => ({ ok: false, err: "連不上網路" }));
+  if (!r.ok) { me = null; render(); return toast(esc(r.err), "bad"); }
+  lg = null; localStorage.setItem("jf-user", JSON.stringify(me)); S = r.data; rebuild(); render(); pump();
+};
 // 重新讀資料；正在上傳時不用讀，上傳完會一起更新
 async function refresh(quiet) {
   if (net) return quiet || toast("正在上傳，傳完會一起更新"); const b = $("#rf"); if (b && !quiet) { b.disabled = true; b.textContent = "更新中…"; }
@@ -522,7 +641,7 @@ async function boot() {
   if (r.ok) S = r.data, rebuild(); else if (isAuth(r)) { me = null; localStorage.removeItem("jf-user"); } else loadErr = r.err;
   render(); pump();
 }
-function logout() { const n = qGet().length; if (n && !confirm(`還有 ${n} 筆沒上傳。登出後會留在這支手機，下次登入才會傳。確定登出？`)) return; if (stream) camStop(); me = null; D = S = null; localStorage.removeItem("jf-user"); render(); }
+function logout() { const n = qGet().length; if (n && !confirm(`還有 ${n} 筆沒上傳。登出後會留在這支手機，下次登入才會傳。確定登出？`)) return; if (stream) camStop(); me = lg = null; D = S = null; localStorage.removeItem("jf-user"); render(); }
 addEventListener("online", () => { backoff = 0; pump(); });
 addEventListener("beforeunload", e => { if (waiting().length) e.preventDefault(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden || !S) return; if (stream) camEl.play().catch(() => {}); refresh(true); });
@@ -537,15 +656,28 @@ function mock(action, p) {
     for (let i = 1; i <= 5; i++) a("31401010311399" + String(i).padStart(2, "0"), "A-" + String(i).padStart(2, "0") + "-114", "筆記型電腦＋滑鼠、充電器");
     a("3140101031059900", "L-08", "筆記型電腦", { tags: ["舊編號重複"], detail: "盤點時：跟平板 L-08 撞名" });
     a("3140101021149902", "Y-02", "筆電＋充電器＋滑鼠", { drifts: ["2026-09-01", "2026-11-01"] }); }
-  db.today = T; if (action !== "data") applyLocal(db, { action, payload: p, at, user: me.name });
-  localStorage.setItem("jf-demo3", JSON.stringify(db)); return { ok: true, data: db };
+  db.admin = db.adminSet = true; db.people = db.people || ["小明", "小華"]; db.stocks = db.stocks || []; db.stock = db.stock || null;
+  if (action === "people") return { ok: true, admin: true, people: db.people };
+  if (action === "stockReport") return { ok: false, err: "示範模式沒有匯出舊盤點" };
+  if (action === "join" && !db.people.includes(me.name)) db.people.push(me.name);
+  if (action === "person") db.people = db.people.filter(n => n !== p.name);
+  if (action === "stockStart") db.stock = { id: "S" + at, name: p.name, scope: p.scope, at, who: me.name, codes: p.codes, done: {}, extra: [] };
+  if (action === "stockEnd") { const k = db.stock, n = Object.keys(k.done).length; db.stocks.unshift({ id: k.id, name: k.name, end: at, need: k.codes.length, done: n, miss: k.codes.length - n, extra: k.extra.length }); db.stock = null; }
+  db.today = T; if (!["data", "join", "person", "stockStart", "stockEnd"].includes(action)) applyLocal(db, { action, payload: p, at, user: me.name });
+  localStorage.setItem("jf-demo3", JSON.stringify(db)); return { ok: true, msg: "好了", data: db };
 }
 
-Object.assign(window, { tagResolve, batchResolve, batchRepair, vProb, camStart, camStop, camTorch, camFocus, boot, handle, login, logout, refresh, go, doLend, doRet, doReport, doBack, doRepair, doReg, doMaint, call, $, render });
+Object.assign(window, { tagResolve, batchResolve, batchRepair, vProb, guessName, camStart, camStop, camTorch, camFocus, boot, handle, login, logout, refresh, go, doLend, doRet, doReport, doBack, doRepair, doReg, doMaint, call, $, render });
 Object.defineProperty(window, "lendList", { get: () => lendList, set: v => lendList = v });
 Object.defineProperty(window, "maintList", { get: () => maintList, set: v => maintList = v });
 Object.defineProperty(window, "retList", { get: () => retList, set: v => retList = v });
 Object.defineProperty(window, "sv", { get: () => sv, set: v => sv = v });
+Object.defineProperty(window, "hoOpen", { get: () => hoOpen, set: v => hoOpen = v });
+Object.defineProperty(window, "kname", { get: () => kname, set: v => kname = v });
+Object.defineProperty(window, "regOpen", { get: () => regOpen, set: v => regOpen = v });
+Object.defineProperty(window, "lg", { get: () => lg, set: v => lg = v });
+Object.defineProperty(window, "newCode", { get: () => newCode, set: v => newCode = v });
+Object.defineProperty(window, "ksel", { get: () => ksel });
 Object.defineProperty(window, "csel", { get: () => csel });
 Object.defineProperty(window, "chargeResult", { get: () => chargeResult, set: v => chargeResult = v });
 Object.defineProperty(window, "sel", { get: () => sel });

@@ -142,7 +142,7 @@
   .spin{display:inline-block;width:1em;height:1em;border:.16em solid currentColor;border-right-color:transparent;border-radius:50%;animation:spn .7s linear infinite;vertical-align:-.15em;margin-right:.45em} .spin.b{width:30px;height:30px;margin:0;color:var(--pri)} @keyframes spn{to{transform:rotate(360deg)}}
   .lgn{padding:9vh 8px 0;max-width:420px;margin:0 auto} .lgn h3{font-size:22px} .wt{display:flex;gap:14px;align-items:center;justify-content:center;padding:12vh 0 26px;font-size:17px}
   .sk{height:86px;border-radius:12px;margin-bottom:12px;background:linear-gradient(90deg,#e8ecf1 25%,#f6f8fa 50%,#e8ecf1 75%);background-size:300% 100%;animation:skl 1.2s linear infinite} .sk.s{width:60%} @keyframes skl{from{background-position:100% 0}to{background-position:-50% 0}}
-  #net{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:30;display:flex;gap:12px;align-items:center;max-width:min(94vw,560px);width:max-content;background:#0f172a;color:#fff;border-radius:12px;padding:10px 14px;font-size:14px;box-shadow:0 6px 24px rgba(15,23,42,.3)} #net:empty{display:none} #net span{display:block;font-size:13px;opacity:.9} #net.bad{background:#b91c1c} #net.off{background:#92400e} #net.go{padding:7px 14px;opacity:.92}
+  #net{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:30;display:flex;gap:12px;align-items:center;max-width:min(94vw,560px);width:max-content;background:#0f172a;color:#fff;border-radius:12px;padding:10px 14px;font-size:14px;box-shadow:0 6px 24px rgba(15,23,42,.3)} #net:empty{display:none} #net span{display:block;font-size:13px;opacity:.9} #net.bad{background:#b91c1c} #net.off{background:#92400e} #net.go{padding:8px 14px;opacity:.94} #net.ok{background:#15803d;animation:nok .22s ease-out} @keyframes nok{from{transform:translateX(-50%) translateY(10px);opacity:0}}
   #wt1:empty{display:none} #wt1{position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.45);display:grid;place-items:center} #wt1 div{background:#fff;border-radius:14px;padding:24px 30px;display:flex;gap:14px;align-items:center;font-size:17px}
   .pm{display:block;width:100%;aspect-ratio:8/5;object-fit:cover;background:#e2e8f0;border-radius:inherit} .pm:not([src]){animation:skl 1.2s linear infinite;background:linear-gradient(90deg,#e8ecf1 25%,#f6f8fa 50%,#e8ecf1 75%);background-size:300% 100%} .pm.no{animation:none!important;background:#cbd5e1!important} .pm.bg{aspect-ratio:auto;object-fit:contain;max-height:60vh;min-height:180px;border-radius:10px}
   .vbox{--c:transparent;position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;max-height:42vh;width:100%} .vbox video{width:100%;height:100%;object-fit:cover;display:block} .vfr{position:absolute;left:5%;right:5%;top:30%;bottom:30%;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 999px color-mix(in srgb,var(--c) 45%,transparent);transition:box-shadow .15s} .vst{position:absolute;left:8px;right:8px;top:8px;padding:8px 10px;border-radius:10px;font-size:15px;font-weight:700;color:#fff;background:rgba(15,23,42,.72)}
@@ -163,8 +163,8 @@ const WK = ["me", "act", "grps", "q", "un", "qx", "nx", "ng", "nb", "lSer", "tyO
 function asBoss(fn) {
   if (BOSS) return fn();
   const flip2 = () => WK.forEach(k => { const x = S[k]; S[k] = S.bw[k]; S.bw[k] = x; });
-  flip2(); BOSS = true;
-  try { return fn(); } finally { BOSS = false; flip2(); Object.values(DEV).forEach(d => { if (d.add && d.add.w === "管理者") delete d.add; }); }
+  S.bw.me = BN(); flip2(); BOSS = true;
+  try { return fn(); } finally { BOSS = false; flip2(); Object.values(DEV).forEach(d => { if (d.add && d.add.w === BN()) delete d.add; }); }
 }
 const bwHtml = fn => `<div data-bw>${asBoss(fn).replace(/ (id|for|list|aria-labelledby)="(\w+)"/g, ' $1="b_$2"')}</div>`;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -236,7 +236,18 @@ const setOld = (p, c, v) => { p.old = p.old || {}; if (v) p.old[c] = v; else del
 function shoot(c, who, log = 0) { const id = ++seq; photosOf(c).filter(plain).forEach(p => setOld(p, c, id)); PHOTO.unshift({ id, who, day: 0, time: clock(), ids: [c], log, re: true }); return id; }
 // 取消這次拍的，原本那張就回來
 function unshoot(l, c) { const i = PHOTO.findIndex(p => p.re && p.log === l.id && p.ids.includes(c)); if (i < 0) return; const id = PHOTO[i].id; PHOTO.splice(i, 1); PHOTO.forEach(p => { if ((p.old || {})[c] === id) setOld(p, c); }); }
-const PEOPLE = [{ n: "小明" }, { n: "小美", at: clock(-Math.min(25, new Date().getHours() * 60 + new Date().getMinutes())) }, { n: "阿凱" }];   // at：今天最後一次動作
+const ROLE = { w: "工讀生", b: "管理者", m: "主要管理者", d: "開發者" };
+// 現在是哪一位管理者在用；看別人的畫面時就是那個人
+function BN() { return PEEKING && PV && isB(PV.who) ? PV.who : (mainB() || { n: "管理者" }).n; }
+const isB = n => (PEOPLE.find(p => p.n === n) || {}).role === "b", isD = () => false;
+// 主要管理者只有一位：沒指定過，就是第一位
+const mainB = () => { const a = PEOPLE.filter(p => p.role === "b" && !p.off && !p.lock); return a.find(p => p.main) || a[0]; };
+const rk = p => p.role === "d" ? "d" : p.role !== "b" ? "w" : p === mainB() ? "m" : "b", iMain = () => isD() || (mainB() || {}).n === BN();
+// 誰能管誰：管理者管工讀生；主要管理者也能管其他管理者；開發者都可以
+const canMng = p => p.n !== BN() && (isD() || rk(p) === "w" || (rk(p) === "b" && iMain()));
+function setRole(p, r) { const m = mainB(); if (m && !m.main) m.main = true; if (r === "m") { PEOPLE.forEach(q => { if (q.main && q !== p) q.main = false; }); p.role = "b"; p.main = true; } else { p.role = r; if (p.main) p.main = false; } }
+const rolePick = (a, v, ks) => `<div class="chips" role="group" aria-label="身份" style="margin:10px 0 0">${ks.map(k => btn(a, (v === k ? "✓ " : "") + ROLE[k], "chip " + (v === k ? "on" : ""), k, `aria-pressed="${v === k}"`)).join("")}</div>`;
+const PEOPLE = [{ n: "小明" }, { n: "小美", at: clock(-Math.min(25, new Date().getHours() * 60 + new Date().getMinutes())) }, { n: "阿凱" }, { n: "管理者", role: "b", main: true }];   // at：今天最後一次動作
 
 /* ===== 畫面狀態 ===== */
 const S = { view: innerWidth < 820 ? "w" : "both", g: -1,
@@ -320,7 +331,7 @@ function setExc(l, c, x) {
   const d = DEV[c], a = (l.exc[c] || []).includes(x) ? l.exc[c].filter(y => y !== x) : [...(l.exc[c] || []), x], on = a.includes(x); a.length ? l.exc[c] = a : delete l.exc[c]; const keep = m => m.filter(y => !SUB[x].includes(y)); if (SUB[x] && !on && l.miss && l.miss[c]) l.miss[c] = keep(l.miss[c]);
   (l.pend = l.pend || []).push(c); up(l);
   if (!d) return;
-  if (on) stamp(l, c, x); if (on && l.who === "管理者") d.okd = [...(d.okd || []), x];
+  if (on) stamp(l, c, x); if (on && isB(l.who)) d.okd = [...(d.okd || []), x];
   if (d.log && curLog(d) !== l.id) return;   // 之後又有新的紀錄，就不動那台現在的狀態
   if (SUB[x] && !on && d.miss) d.miss = keep(d.miss);
   if (x === "需要重灌") d.of = on ? "需重灌" : l.jobs.includes("檢查 Office") ? "正常" : "沒查過"; else d.iss = on ? [...new Set([...d.iss, x])] : d.iss.filter(y => y !== x);
@@ -352,7 +363,7 @@ function solve(c, x, p, how) {
   const d = DEV[c]; if (!d || d.st === "維修中" || !itemsOf(d).some(i => i.x === x && i.p === p)) return;
   const was = curLog(d), t = itTxt(d, { x, p }), part = p && subOf(x, d.miss).length > 1;
   A.note1(c, `${t} → ${how}`); d.sv = { id: d.log, was };
-  (d.fx = d.fx || []).push({ x, p: part ? p : "", at: ++seq, w: "管理者", day: 0, t: clock(), boss: true, how, txt: t, miss: p ? [p] : [], rem: x === "備註" ? d.rem : "" });
+  (d.fx = d.fx || []).push({ x, p: part ? p : "", at: ++seq, w: BN(), day: 0, t: clock(), boss: true, how, txt: t, miss: p ? [p] : [], rem: x === "備註" ? d.rem : "" });
   d.miss = (d.miss || []).filter(m => m !== p || !(SUB[x] || []).includes(m));
   if (x === "備註") d.rem = ""; else if (!part) d.iss = d.iss.filter(y => y !== x);
   if (x === "缺吊牌" && !d.nw) d.none = false;
@@ -685,7 +696,7 @@ function vB() {
     <label for="bp">管理者密碼</label><input id="bp" type="password" placeholder="示意：隨便打幾個字，不要打真的密碼" autocomplete="off"><div style="margin-top:10px">${btn("bIn", "登入", "pri big")}</div></div></main>`;
   const doing = S.bt === "掃描" || (["現況", "人員", "紀錄"].includes(S.bt) && (S.bw.task || S.bw.when !== "現在"));
   const body = doing ? bwHtml(() => wDo() + askBox()) + lwList().replace('"lws"', '"b_lws"') : ({ 紀錄: bWork, 總表: bTable, 人員: bPeople }[S.bt] || bNow)();
-  const td = fresh(); return `<header><b>管理者</b><span>管理者　<button class="bell" data-a="bell" data-v="" aria-expanded="${!!S.bell}" aria-label="通知，${td.length} 件新的">🔔${td.length ? `<i>${td.length}</i>` : ""}</button>　${btn("bOut", "登出", "sm")}</span></header>${S.bell && !td.length ? `<div class="bellp"><b>沒有新消息</b></div>` : ""}${nws()}<main>${body}</main><nav>${[["現況", "現況"], ["掃描", "登記"], ["紀錄", "工作"], ["人員", "人員"]].map(([k, n]) => btn("bt", n, S.bt === k || (k === "現況" && S.bt === "總表") ? "on" : "", k)).join("")}</nav>${phBox()}`;
+  const td = fresh(); return `<header><b>管理者</b><span>${esc(BN())}　<button class="bell" data-a="bell" data-v="" aria-expanded="${!!S.bell}" aria-label="通知，${td.length} 件新的">🔔${td.length ? `<i>${td.length}</i>` : ""}</button>　${btn("bOut", "登出", "sm")}</span></header>${S.bell && !td.length ? `<div class="bellp"><b>沒有新消息</b></div>` : ""}${nws()}<main>${body}</main><nav>${[["現況", "現況"], ["掃描", "登記"], ["紀錄", "工作"], ["人員", "人員"]].map(([k, n]) => btn("bt", n, S.bt === k || (k === "現況" && S.bt === "總表") ? "on" : "", k)).join("")}</nav>${phBox()}`;
 }
 // 借出中：誰借了哪幾台、什麼時候還；還回來按一下就好
 function lendBox() {
@@ -732,7 +743,7 @@ function doneToday() {
 }
 const reps = () => Object.values(DEV).filter(d => (d.iss.length || d.rem) && !["待處理", "維修中"].includes(d.st));   // 壞掉的在「待整修」，不重複列
 function bRep() {
-  const by = d => LOG.filter(l => !l.back && !l.cancel && l.who !== "管理者" && (l.exc[d.id] || (l.rem || {})[d.id])).sort(newer)[0], g = {}; reps().forEach(d => (d.iss.length ? d.iss : ["備註"]).forEach(x => (g[x] = g[x] || []).push(d)));
+  const by = d => LOG.filter(l => !l.back && !l.cancel && !isB(l.who) && (l.exc[d.id] || (l.rem || {})[d.id])).sort(newer)[0], g = {}; reps().forEach(d => (d.iss.length ? d.iss : ["備註"]).forEach(x => (g[x] = g[x] || []).push(d)));
   return `<h3 class="ttl">回報的狀況</h3>${devBox()}${Object.keys(g).map(x => `<h4>${esc(x)}　${g[x].length} 台</h4><div class="card">${g[x].map(d => { const l = by(d), ps = photosOf(d.id).length; return `<div class="item"><div class="row"><div class="g"><b>${d.id}</b>　${tag(shownSt(d))}${d.rem ? `<div>💬 ${esc(d.rem)}</div>` : ""}${l ? `<div class="small">${esc(l.who)}　${day(l.day)} ${l.time || ""}</div>` : ""}</div>${ps ? `<span>📷 ${ps}</span>` : ""}${btn("dSee", "看", "sm", d.id)}${solBtn(d.id, "r" + x)}</div>${solBox(d.id, "r" + x, x === "備註" ? "" : x)}</div>`; }).join("")}</div>`).join("") || '<div class="card small">沒有</div>'}${doneToday()}`;
 }
 // 圓餅圖：滑到（手機是點到）哪一塊，中間和旁邊就換成那一塊
@@ -757,7 +768,7 @@ document.addEventListener("focusin", e => { const x = e.target.closest(".leg [da
 // 現況最上面：所有等管理者的事，一件一格，點了直接到能處理的地方
 function todos() {
   const { need, pho, add, brk } = waits(), all = Object.values(DEV), fix = all.filter(d => d.st === "待處理" && !unOk(d)), late = all.filter(d => d.st === "借出" && d.due < 0), rp = reps(), act = TASK.filter(active);
-  const mine = act.filter(t => onWho(t).includes("管理者")), nm = ts => esc(ts.map(t => t.name).join("、")), what = d => `${d.id} ${[...d.iss, d.rem].filter(Boolean).join("、")}`;
+  const mine = act.filter(t => onWho(t).includes(BN())), nm = ts => esc(ts.map(t => t.name).join("、")), what = d => `${d.id} ${[...d.iss, d.rem].filter(Boolean).join("、")}`;
   return [["回報不能借的，要你確認", brk.length, brk.map(d => esc(what(d))).join("、"), "等你", "red"], ...["壞掉", "缺東西"].map(k => [k + "的", fix.filter(d => cause(d) === k)]).map(([t, x]) => [t, x.length, x.map(d => esc(what(d))).join("、"), "待整修", "red"]), ["修好了，要檢查", all.filter(d => d.chk).length, span(all.filter(d => d.chk).map(d => d.id)), "待整修"], ["回報的狀況", rp.length, rp.map(d => esc(what(d))).join("、"), "回報", "red"], ["逾期沒還", late.length, esc([...new Set(late.map(d => d.who))].join("、")) + "　" + span(late.map(d => d.id)), "借出中", "red"],
     ["新增的，要你確認", add.length, esc([...new Set(add.map(d => d.add.w))].join("、")) + "　" + span(add.map(d => d.id)), "等你"], ["掃不到的，要你登記", pho.length, esc([...new Set(pho.map(l => l.who))].join("、")), "等你"], ["做完了，要你確認", need.length, nm(need), "等你"],
     ["你自己要做的", mine.length, nm(mine), "進度"]].filter(x => x[1]);
@@ -801,7 +812,7 @@ function bWait() {
   return `<h3 class="ttl">等你處理</h3>${brk.map(fixCard).join("")}${[...new Set(add.map(d => d.add.g || d.id))].map(g => { const ds = add.filter(d => (d.add.g || d.id) === g), a = ds[0].add, ids = ds.map(d => d.id).join(","), iss = issTxt(ds[0].iss, ds[0].miss); const lk = [...new Set(ds.flatMap(lack))]; return `<div class="card"><div class="row"><div class="g"><b>${esc(a.w)}加了 ${ds.length} 台：${span(ds.map(d => d.id))}</b><div class="small">${a.t}｜${esc(ds[0].t)}｜${a.id === "?" ? "還沒分類" : `編進 ${esc(a.b)}`}${iss ? "｜" + iss : ""}</div></div>${btn("back1", "不對，退回", "", g)}${btn("addOk", "對，確認", "ok", ids, lk.length ? "disabled" : "")}</div>${lk.length ? `<div class="gate"><b>還不能確認，缺：${lk.join("、")}</b>${lk.includes("編號") ? `<div class="row"><input data-i="gi" data-g="${g}" aria-label="第一台的編號" value="${esc((S.gi || {})[g] || "")}" placeholder="第一台的編號，例：E-01" autocomplete="off" style="flex:1;min-width:0">${btn("addNo", "編號", "pri", g)}</div>` : ""}</div>` : ""}${(ps => ps.length ? `<div class="phs" style="margin-top:10px">${ps.map(p => phCard(p)).join("")}</div>` : "")(PHOTO.filter(p => ds.some(d => p.ids.includes(d.id))))}</div>`; }).join("")}${pho.map(missCard).join("")}${need.map(t => `<div class="card"><div class="row"><div class="g"><b>${esc(t.name)}</b> ${tag(stOf(t))}<div class="small">${esc(t.doer || toOf(t)[0] || "")}說做完了</div></div>${btn("confirm", "確認完成", "ok", t.id)}</div></div>`).join("")}` || '<div class="card small">都處理完了</div>';
 }
 // 用人來看：誰身上有哪些工作、做到哪、最後什麼時候有動作；還沒人做的也在這裡交出去
-const onWho = t => (toOf(t).length ? toOf(t) : doers(t)).filter(works), crew = () => { const e = n => ({ n, ts: TASK.filter(t => active(t) && onWho(t).includes(n)), fin: batches(LOG.filter(l => l.who === n && l.day === 0 && !l.back && !l.cancel)).length }), boss = e("管理者"); return [...PEOPLE.filter(canIn).map(p => ({ ...e(p.n), at: p.at })), ...(boss.ts.length ? [boss] : [])]; };
+const onWho = t => (toOf(t).length ? toOf(t) : doers(t)).filter(works), crew = () => { const e = n => ({ n, ts: TASK.filter(t => active(t) && onWho(t).includes(n)), fin: batches(LOG.filter(l => l.who === n && l.day === 0 && !l.back && !l.cancel)).length }), boss = e(BN()); return [...PEOPLE.filter(p => canIn(p) && p.role !== "d" && p.n !== BN()).map(p => ({ ...e(p.n), at: p.at })), ...(boss.ts.length ? [boss] : [])]; };
 const dotOf = p => `<i class="here ${p.lock ? "lkd" : p.at ? "" : "no"}" role="img" aria-label="${p.lock ? "已停用" : p.at ? "在線上" : "沒上線"}"></i>`;
 // 今天做完的直接列在名字下面，不用跳到工作紀錄
 const todayOf = n => { const bs = batches(LOG.filter(l => l.who === n && l.day === 0 && !l.back && !l.cancel)); return bs.length ? `<div class="tdy who"><h4>今天做了</h4><div class="bd">${bs.map(bossRow).join("")}</div></div>` : ""; };
@@ -818,7 +829,7 @@ function bWork() {
 }
 function bTodo() {
   const free = freeT(), doing = TASK.filter(t => active(t) && onWho(t).length), g = {}, on = free.filter(t => S.ns.has(t.id)); free.forEach(t => { const k = t.codes.length ? t.jobs.join("＋") : "其他"; (g[k] = g[k] || []).push(t); });
-  const names = [...PEOPLE.filter(canIn).map(p => [p.n, p.n]), ["管理者", "我自己"]];
+  const names = [...PEOPLE.filter(p => canIn(p) && p.role !== "d" && p.n !== BN()).map(p => [p.n, p.n]), [BN(), "我自己"]];
   const row = t => { const x = S.ns.has(t.id); return `<button class="card tap bt row ${x ? "on" : ""}" data-a="nsOne" data-v="${t.id}" aria-pressed="${x}"><span style="font-size:20px">${x ? "☑" : "☐"}</span><div class="g"><b>${esc(t.codes.length ? tkNm(t) : t.name)}</b>${t.codes.length ? `<div class="small">${span(leftOf(t))}</div>` : ""}</div>${t.codes.length ? `<b>${leftOf(t).length} 台</b>` : ""}</button>`; };
   const card = t => { const op = S.twO === t.id, as = onWho(t), old = doers(t).filter(n => !as.includes(n)); return `<div class="card wkc ${op ? "on" : ""}" id="tk_${t.id}"><div class="row"><span class="g" data-bw>${btn("task", esc(t.name), "link tk", t.id)}</span>${btn("twO", op ? "好了" : "換人／加人", op ? "sm pri" : "sm", t.id, `aria-expanded="${op}"`)}</div>${tkBar(t)}
     ${op ? `<div class="chips" style="margin-top:10px">${names.map(([v, x]) => btn("tw", (as.includes(v) ? "✓ " : "") + esc(x), "chip " + (as.includes(v) ? "on" : ""), t.id + "|" + v, `aria-pressed="${as.includes(v)}"`)).join("")}</div>` : `<div class="wks">${as.map(n => `<span class="wp">${esc(n)}${t.codes.length && didN(t, n) ? `<b>${didN(t, n)} 台</b>` : ""}</span>`).join("")}${old.length ? `<span class="small">之前 ${old.map(n => `${esc(n)} ${didN(t, n)} 台`).join("、")}</span>` : ""}</div>`}</div>`; };
@@ -834,7 +845,7 @@ function thingOf(l) {
 function thingCards(ls) {
   return [...new Set(ls.map(l => l.day))].sort((a, b) => b - a).map(d => { const g = new Map(); ls.filter(l => l.day === d).sort(newer).forEach(l => { const k = thingOf(l); g.has(k) ? g.get(k).push(l) : g.set(k, [l]); });
     return [...g].map(([k, x]) => { const cs = new Set(x.filter(l => !l.back && !l.cancel).flatMap(l => l.codes.filter(c => !l.wrong.includes(c)))), t = x[0].task && taskOf(x[0].task), left = t && !d && active(t) ? leftOf(t).length : 0;
-      return `<div class="card who thg"><div class="nm">${esc(k)}<span>${dlab(d)}</span>${left ? `<span class="lft">還剩 ${left} 台</span>` : ""}${cs.size ? `<b class="thn">${cs.size} 台</b>` : ""}</div><div class="bd">${batches(x).map(b => `<div class="thw">${live(b.g[0].who) && b.g[0].who !== "管理者" ? btn("pOne", esc(b.g[0].who), "link", b.g[0].who) : `<b>${esc(b.g[0].who)}</b>`}<div>${bossRow({ ...b, k: b.k + "|" + k })}</div></div>`).join("")}</div></div>`; }).join(""); }).join("");
+      return `<div class="card who thg"><div class="nm">${esc(k)}<span>${dlab(d)}</span>${left ? `<span class="lft">還剩 ${left} 台</span>` : ""}${cs.size ? `<b class="thn">${cs.size} 台</b>` : ""}</div><div class="bd">${batches(x).map(b => `<div class="thw">${live(b.g[0].who) && b.g[0].who !== BN() ? btn("pOne", esc(b.g[0].who), "link", b.g[0].who) : `<b>${esc(b.g[0].who)}</b>`}<div>${bossRow({ ...b, k: b.k + "|" + k })}</div></div>`).join("")}</div></div>`; }).join(""); }).join("");
 }
 // 點進某一塊：選哪幾批、點人名，就分出去了
 const KJOB = { 要充電: ["充電"], 充電中: ["充飽收好"], 其他: ["重灌", "補吊牌"] };
@@ -852,13 +863,13 @@ function bKind(k) {
 }
 function bLog() {
   const v = S.vw || "人";
-  return `<div class="row wkv"><div class="chips" style="margin:0">${[["人", "看人"], ["事", "看事情"]].map(([k, x]) => btn("vw", x, "chip " + (v === k ? "on" : ""), k)).join("")}</div>${v === "人" ? `<select data-i="bd" aria-label="看誰" style="width:auto">${[["", "全部的人"], ["管理者", "我自己"], ...PEOPLE.map(p => [p.n, p.n])].map(([n, x]) => `<option value="${esc(n)}" ${(S.bd || "") === n ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : ""}</div>
+  return `<div class="row wkv"><div class="chips" style="margin:0">${[["人", "看人"], ["事", "看事情"]].map(([k, x]) => btn("vw", x, "chip " + (v === k ? "on" : ""), k)).join("")}</div>${v === "人" ? `<select data-i="bd" aria-label="看誰" style="width:auto">${[["", "全部的人"], [BN(), "我自己"], ...PEOPLE.filter(p => p.role !== "d" && p.n !== BN()).map(p => [p.n, p.n])].map(([n, x]) => `<option value="${esc(n)}" ${(S.bd || "") === n ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : ""}</div>
     ${logOf(LOG.filter(l => v === "事" || !S.bd || l.who === S.bd))}`;
 }
 // 個人頁的行事曆平常收著，選好日期就自動收起來
 // 行事曆預設收起來；打開或收起來都照人記著，下次進來還是一樣
 const calOpen = n => !!(S.calOp || {})[n], calBtn = (n, t) => btn("calO", `📅 ${t} <span class="small">${calOpen(n) ? "收起 ▴" : "打開 ▾"}</span>`, "calb", n, `aria-expanded="${calOpen(n)}"`);
-function logOf(ls, one) { const d = S.bw.calD === null && !one ? 0 : S.bw.calD, all = d === null; return `<div class="row chd">${one ? '<h4 class="g">做過的</h4>' : ""}${calBtn("管理者", all ? "選日期" : dlab(d))}${(one ? all : !d) ? "" : btn("calAll", one ? "看全部" : "回今天", "sm")}</div>${calOpen("管理者") ? bwHtml(() => calBox(ls, one)) : ""}${(x => !one && S.vw === "事" ? thingCards(x) : whoCards(batches(x), one))(all ? ls : ls.filter(l => l.day === d)) || `<div class="card small">${all ? "還" : day(d)}沒有紀錄</div>`}`; }
+function logOf(ls, one) { const d = S.bw.calD === null && !one ? 0 : S.bw.calD, all = d === null; return `<div class="row chd">${one ? '<h4 class="g">做過的</h4>' : ""}${calBtn(BN(), all ? "選日期" : dlab(d))}${(one ? all : !d) ? "" : btn("calAll", one ? "看全部" : "回今天", "sm")}</div>${calOpen(BN()) ? bwHtml(() => calBox(ls, one)) : ""}${(x => !one && S.vw === "事" ? thingCards(x) : whoCards(batches(x), one))(all ? ls : ls.filter(l => l.day === d)) || `<div class="card small">${all ? "還" : day(d)}沒有紀錄</div>`}`; }
 // 只做一件事時，系統知道哪幾台真的需要；其他的自動略過
 const NEED = { 充電: d => d.ch === "待充", 充飽收好: d => d.ch === "充電中", 重灌: d => d.of === "需重灌", 補吊牌: d => d.iss.includes("缺吊牌") || (d.none && !d.nw) };
 // 要做的事從設備現在的狀態算出來，不用派：插著電的要收、還回來的要充，還有要重灌、缺吊牌的
@@ -1026,26 +1037,26 @@ function tbBody(seg) {
   return `${seg}${devBox()}<div class="flts">${Object.keys(FLT).map(k => { const n = all.filter(FLT[k]).length; return `<button class="${S.flt === k ? "on" : ""} ${n ? "" : "z"} ${k === "逾期" && n ? "hot" : ""}" data-a="flt" data-v="${k}" aria-pressed="${S.flt === k}"><b>${n}</b><span>${k}</span></button>`; }).join("")}</div><div class="row">${S.srt ? "" : sortBox()}<span class="g"></span>${fn ? `<b>篩出 ${ls.length} 台</b>${btn("cfAll", "清掉篩選", "sm")}` : ""}${S.ord ? btn("colRe", "欄位排回原本的", "link") : ""}</div>${S.srt ? sortBox() : ""}<div class="cfw">${cfPop(base)}<div class="tw all"><table><thead><tr>${colTh("編號")}${cs.map(k => colTh(k, true)).join("")}</tr></thead><tbody>${ls.map(d => `<tr class="r${shownSt(d)}"><td>${btn("dSee", `<b>${d.id}</b>`, "link", d.id)}</td>${cs.map(k => `<td class="${k === "備註" ? "wr" : ""}">${cell(k, d)}</td>`).join("")}</tr>`).join("") || '<tr><td colspan="12">沒有符合的</td></tr>'}</tbody></table></div></div>`;
 }
 // 人員：管理者可以新增、改名、刪除。刪掉的人不能再登入，做過的紀錄留著
-const live = n => n === "管理者" || !(PEOPLE.find(p => p.n === n) || {}).off, canIn = p => !p.off && !p.lock, works = n => { const p = PEOPLE.find(x => x.n === n); return !p || canIn(p); };
+const live = n => n === BN() || !(PEOPLE.find(p => p.n === n) || {}).off, canIn = p => !p.off && !p.lock, works = n => { const p = PEOPLE.find(x => x.n === n); return !p || canIn(p); };
 const handOf = n => TASK.filter(t => active(t) && onWho(t).includes(n));
 // 改名、刪除的小框；都沒按就是空的
 const pForm = n => S.pe === n ? `<div class="pfm"><div><label for="pv" style="margin-top:0">名字</label><input id="pv" data-i="pv" value="${esc(S.pv)}" autocomplete="off"></div><div><label for="pk" style="margin-top:0">新密碼</label><input id="pk" data-i="pk" value="${esc(S.pk || "")}" placeholder="不改就空著" autocomplete="off"></div></div><div class="row" style="margin-top:10px">${btn("pSave", "存好", "ok")}${btn("pEdit", "取消", "", "")}</div>`
   : S.px === n ? `<b>要刪除${esc(n)}嗎？</b><div class="small">做過的紀錄會留著${handOf(n).length ? `，手上 ${handOf(n).length} 件會變回還沒人做` : ""}。</div><div class="row" style="margin-top:8px">${btn("pDel", "刪除", "del", n)}${btn("pAsk", "取消", "", "")}</div>` : "";
 function bPeople() {
   if (S.pp && live(S.pp) && PEOPLE.some(p => p.n === S.pp)) return bOne(PEOPLE.find(p => p.n === S.pp));
-  const ps = PEOPLE.filter(p => !p.off), all = crew(), ts = n => (all.find(x => x.n === n) || { ts: [] }).ts, boss = ts("管理者"), on = ps.filter(p => !p.lock && ts(p.n).length), idle = ps.filter(p => !p.lock && !ts(p.n).length), off = ps.filter(p => p.lock);
+  const al = PEOPLE.filter(p => !p.off && p.role !== "d"), me = al.find(p => p.n === BN()), ps = al.filter(p => p.role !== "b"), ad = al.filter(p => p.role === "b" && p !== me), all = crew(), ts = n => (all.find(x => x.n === n) || { ts: [] }).ts, on = ps.filter(p => !p.lock && ts(p.n).length), idle = ps.filter(p => !p.lock && !ts(p.n).length), off = ps.filter(p => p.lock);
   // 一個人一行：在做什麼、做到哪；細節點進去看
-  const line = p => { const x = ts(p.n), all = x.reduce((a, t) => a + t.codes.length, 0), k = all - x.reduce((a, t) => a + leftOf(t).length, 0); return `<div class="item"><button class="pbtn pln" data-a="pOne" data-v="${esc(p.n)}">${dotOf(p)}<b class="pnm">${esc(p.n)}</b><span class="g">${x.length ? `${esc(x[0].name)}${x.length > 1 ? `<span class="small">　還有 ${x.length - 1} 件</span>` : ""}${all ? `<i class="bar"><i style="width:${k / all * 100}%"></i></i>` : ""}` : `<span class="small">${p.at ? "最後動作 " + p.at : "沒上線"}</span>`}</span>${all ? `<b>${k}／${all}</b>` : ""}<span>›</span></button></div>`; };
+  const line = p => { const x = ts(p.n), all = x.reduce((a, t) => a + t.codes.length, 0), k = all - x.reduce((a, t) => a + leftOf(t).length, 0); return `<div class="item"><button class="pbtn pln" data-a="pOne" data-v="${esc(p.n)}">${dotOf(p)}<b class="pnm">${esc(p.n)}</b>${rk(p) === "m" ? '<span class="tag">主要</span>' : ""}<span class="g">${p.lock ? '<b class="lk">已停用</b>' : x.length ? `${esc(x[0].name)}${x.length > 1 ? `<span class="small">　還有 ${x.length - 1} 件</span>` : ""}${all ? `<i class="bar"><i style="width:${k / all * 100}%"></i></i>` : ""}` : `<span class="small">${p.at ? "最後動作 " + p.at : "沒上線"}</span>`}</span>${all ? `<b>${k}／${all}</b>` : ""}<span>›</span></button></div>`; };
   const blk = (t, ls, f) => ls.length ? `<h4>${t}</h4><div class="card">${ls.map(f).join("")}</div>` : "";
-  return `<div class="row ptop"><h3 class="ttl g">人員　${ps.length} 人</h3>${S.pnO ? "" : btn("pnO", "＋ 新增人員", "sm")}</div>
-    ${S.pnO ? `<div class="card"><div class="row"><h3 class="g">新增人員</h3>${btn("pnO", "收起", "sm")}</div><div class="row"><input id="pn" data-i="pn" value="${esc(S.pn || "")}" placeholder="名字" aria-label="名字" autocomplete="off" style="flex:1;min-width:0"><input id="pw" data-i="pw" value="${esc(S.pw || "")}" placeholder="密碼" aria-label="密碼" autocomplete="off" style="flex:1;min-width:0">${btn("pAdd", "新增", "pri")}</div></div>` : ""}
-    ${blk(`在做的　${on.length} 人`, on, line)}${blk("我自己", boss, tLine)}${blk(`沒有工作的　${idle.length} 人`, idle, line)}${blk(`已停用　${off.length} 人`, off, line)}`;
+  return `<div class="row ptop"><h3 class="ttl g">人員　${al.length} 人</h3>${S.pnO ? "" : btn("pnO", "＋ 新增人員", "sm")}</div>
+    ${S.pnO ? `<div class="card"><div class="row"><h3 class="g">新增人員</h3>${btn("pnO", "收起", "sm")}</div><div class="row"><input id="pn" data-i="pn" value="${esc(S.pn || "")}" placeholder="名字" aria-label="名字" autocomplete="off" style="flex:1;min-width:0"><input id="pw" data-i="pw" value="${esc(S.pw || "")}" placeholder="密碼" aria-label="密碼" autocomplete="off" style="flex:1;min-width:0">${btn("pAdd", "新增", "pri")}</div>${iMain() ? rolePick("pnR", S.pnR || "w", ["w", "b"]) : ""}</div>` : ""}
+    ${blk(`在做的　${on.length} 人`, on, line)}${blk("我自己", me ? [me] : [], line)}${blk("其他管理者", ad, line)}${blk(`沒有工作的　${idle.length} 人`, idle, line)}${blk(`已停用　${off.length} 人`, off, line)}`;
 }
 // 一個工讀生的全部：手上的工作、再派一件、做過的
 function bOne(p) {
   const ts = handOf(p.n), ls = LOG.filter(l => l.who === p.n);
   return `<div class="row" style="margin-bottom:10px">${btn("pBack", S.pf ? (S.pf.t === "紀錄" ? "‹ 工作" : "‹ 現況") : "‹ 人員", "link")}</div>
-    <div class="card">${pForm(p.n) || `<div class="row"><h3 class="ttl g phd" style="margin:0">${dotOf(p)}<span>${esc(p.n)}</span></h3><span class="small">${p.lock ? '<b class="lk">已停用</b>' : p.at ? "最後動作 " + p.at : "沒上線"}</span>${btn("pEdit", "修改", "sm", p.n)}</div><div class="acc two">${btn("pLock", p.lock ? "<b>恢復</b>" : "<b>停用</b>", p.lock ? "on1" : "stp", p.n)}${btn("pAsk", "<b>刪除</b>", "rmv", p.n)}</div>`}</div>
+    <div class="card">${pForm(p.n) || `<div class="row"><h3 class="ttl g phd" style="margin:0">${dotOf(p)}<span>${esc(p.n)}</span></h3><span class="small">${p.lock ? '<b class="lk">已停用</b>' : p.at ? "最後動作 " + p.at : "沒上線"}</span>${canMng(p) || p.n === BN() ? btn("pEdit", "修改", "sm", p.n) : ""}</div>${p.role === "b" ? `<div class="small" style="margin-top:4px">${ROLE[rk(p)]}</div>` : ""}${!canMng(p) ? "" : S.pr === p.n ? `<div class="gate"><b>把${esc(p.n)}改成${ROLE[p.role === "b" ? "w" : "b"]}？他要重新登入。</b><div class="row">${btn("pRole", "改", "pri", p.n)}${btn("pRq", "不要", "", "")}</div></div>` : `<div class="acc ${iMain() ? "thr" : "two"}">${iMain() ? btn("pRq", `<b>改成${ROLE[p.role === "b" ? "w" : "b"]}</b>`, "", p.n) : ""}${btn("pLock", p.lock ? "<b>恢復</b>" : "<b>停用</b>", p.lock ? "on1" : "stp", p.n)}${btn("pAsk", "<b>刪除</b>", "rmv", p.n)}</div>`}`}</div>
     <h4>手上的工作　${ts.length} 件</h4><div class="card">${ts.map(tLine).join("") || '<div class="small">沒有工作</div>'}</div>
     ${logOf(ls, true)}`;
 }
@@ -1171,7 +1182,7 @@ const A = {
     S.hit = c; S.un.unshift(c);
   },
   reSnap(c) { shoot(c, S.me); toast("w", `換好了，${c} 現在用這一張`); },
-  phNew(c) { shoot(c, "管理者"); noteQ(c, "換了照片"); toast("b", `${c} 換好了`); },
+  phNew(c) { shoot(c, BN()); noteQ(c, "換了照片"); toast("b", `${c} 換好了`); },
   phDel(v) { const [id, c] = v.split("|"), p = PHOTO.find(x => x.id === +id); setOld(p, c, "x"); S.ph = null; noteQ(c, "刪掉一張照片"); toast("b", p.ids.length > 1 ? `只從 ${c} 拿掉，其他台的還在` : "刪掉了，要的話可以放回來"); },
   // 換回舊的那張：現在這張就收到以前的照片
   phBack(v) { const [id, c] = v.split("|"), p = PHOTO.find(x => x.id === +id); if (plain(p) && p.old[c] !== "x") photosOf(c).filter(plain).forEach(x => setOld(x, c, p.id)); setOld(p, c); noteQ(c, "照片換回來"); if (!oldOf(c).length) S.oldO = ""; },
@@ -1180,7 +1191,7 @@ const A = {
   oldO(c) { S.oldO = S.oldO === c ? "" : c; },
   phAsk(v) {
     const open = TASK.filter(t => active(t) && t.jobs[0] === "拍照"), cs = v.split(",").filter(c => !open.some(t => leftOf(t).includes(c))); S.ph = null; if (!cs.length) return toast("b", "已經請人重拍了");
-    const t = open.find(t => !cs.some(c => t.codes.includes(c))); if (t) { t.codes.push(...cs); t.name = `重拍照片：${span(t.codes)}`; } else TASK.unshift({ id: "T" + (++seq), by: "管理者", name: `重拍照片：${span(cs)}`, jobs: ["拍照"], codes: cs, done: {} });
+    const t = open.find(t => !cs.some(c => t.codes.includes(c))); if (t) { t.codes.push(...cs); t.name = `重拍照片：${span(t.codes)}`; } else TASK.unshift({ id: "T" + (++seq), by: BN(), name: `重拍照片：${span(cs)}`, jobs: ["拍照"], codes: cs, done: {} });
     toast("b", `${span(cs)} 已放進要做的工作`);
   },
   fqNo() { S.fq = ""; S.dOpen = ""; setTimeout(() => $("#fq")?.focus()); }, fqGo(v) { S.fq = v; },
@@ -1221,11 +1232,11 @@ const A = {
   fOn() { S.f = newForm(); S.f.on = true; }, fOff() { S.f = newForm(); }, fKind() { S.f.kind = "其他"; S.f.jobs = []; }, fJob(v) { S.f.kind = "設備"; S.f.jobs = flip(S.f.jobs, v); }, fBat(v) { S.f.bat.has(v) ? S.f.bat.delete(v) : S.f.bat.add(v); },
   send() {
     const f = S.f; S.did = f.kind === "設備" ? BATCH.filter(b => f.bat.has(b.id)).map(b => b.name).join("、") + " " + f.jobs.join("＋") : f.name.trim();
-    if (f.kind !== "設備") TASK.unshift({ id: "T" + (++seq), by: "管理者", name: f.name.trim(), jobs: [], codes: [], done: {} });
-    else BATCH.filter(b => f.bat.has(b.id)).forEach(b => { const cs = b.codes.filter(canDo); if (cs.length) TASK.unshift({ id: "T" + (++seq), by: "管理者", bat: b.id, name: `${b.name}：${f.jobs.join("＋")}`, jobs: JOBS.filter(j => f.jobs.includes(j)), codes: cs, done: {} }); });
+    if (f.kind !== "設備") TASK.unshift({ id: "T" + (++seq), by: BN(), name: f.name.trim(), jobs: [], codes: [], done: {} });
+    else BATCH.filter(b => f.bat.has(b.id)).forEach(b => { const cs = b.codes.filter(canDo); if (cs.length) TASK.unshift({ id: "T" + (++seq), by: BN(), bat: b.id, name: `${b.name}：${f.jobs.join("＋")}`, jobs: JOBS.filter(j => f.jobs.includes(j)), codes: cs, done: {} }); });
     S.f = newForm(); toast("b", "加進去了");
   },
-  note1(c, t) { const l = { ...L0, exc: {}, wrong: [], prev: {}, id: ++seq, who: "管理者", day: 0, rec: 0, time: clock(), jobs: [], codes: [], manual: `${c} ${t}` }; LOG.push(l); const d = DEV[c]; (d.hist = d.hist || []).push({ d: 0, t }); d.log = l.id; },
+  note1(c, t) { const l = { ...L0, exc: {}, wrong: [], prev: {}, id: ++seq, who: BN(), day: 0, rec: 0, time: clock(), jobs: [], codes: [], manual: `${c} ${t}` }; LOG.push(l); const d = DEV[c]; (d.hist = d.hist || []).push({ d: 0, t }); d.log = l.id; },
   // 還回來：跟工讀生掃歸還是同一筆紀錄，自動排進要充電的
   bell() { S.bell = !S.bell; }, bellGo(v) { S.bell = false; A.bt("現況"); A.nv(v); },
   // 已閱讀：收起通知；事情還沒處理的，等你處理裡面照樣留著
@@ -1240,7 +1251,7 @@ const A = {
   toT(id) { A.bt("紀錄"); S.twO = id; setTimeout(() => $("#tk_" + CSS.escape(id))?.scrollIntoView({ block: "center" }), 60); }, twO(id) { S.twO = S.twO === id ? "" : id; },
   // 換人、加人：點名字就加上或拿掉；做到一半換人，前面的人做了幾台照樣留著
   tw(v) { const i = v.lastIndexOf("|"), t = taskOf(v.slice(0, i)); t.to = flip(onWho(t), v.slice(i + 1)); S.did = `「${t.name}」${t.to.length ? "分給" + t.to.join("、") : "先不分"}`; },
-  give(v) { const ts = freeT().filter(t => S.ns.has(t.id)); S.did = ""; if (!ts.length) return; ts.forEach(t => t.to = [v]); S.did = `${ts.map(t => t.name).join("、")} 交給${v}`; S.ns.clear(); if (v !== "管理者") toast("b", `交給${v}了`); else if (ts.length === 1) asBoss(() => A.task(ts[0].id)); },
+  give(v) { const ts = freeT().filter(t => S.ns.has(t.id)); S.did = ""; if (!ts.length) return; ts.forEach(t => t.to = [v]); S.did = `${ts.map(t => t.name).join("、")} 交給${v}`; S.ns.clear(); if (v !== BN()) toast("b", `交給${v}了`); else if (ts.length === 1) asBoss(() => A.task(ts[0].id)); },
   lo(v) { S.lo = v; S.lp.clear(); }, lpOne(v) { S.lp.has(v) ? S.lp.delete(v) : S.lp.add(v); },
   backAll(v) { const cs = v.split(","); S.did = `${cs.length} 台還了（${span(cs)}）`; asBoss(() => { S.task = null; leaveDo(); record(cs, ["歸還"], "整批"); S.group = null; S.lastDo = null; }); S.lo = ""; S.lp.clear(); toast("b", S.did); },
   deOn() { const d = DEV[S.dOpen]; S.de = { id: d.id, t: d.t, st: d.st, who: d.who, due: iso(d.due == null ? 7 : d.due), ch: d.ch, of: d.of, iss: [...d.iss], rem: d.rem || "", bat: (batOf(d.id) || { id: "" }).id }; }, deNo() { S.de = null; }, deI(v) { S.de.iss = flip(S.de.iss, v); },
@@ -1251,7 +1262,7 @@ const A = {
     const due = e.st === "借出" ? Math.round((new Date(e.due) - new Date(iso(0))) / 864e5) : null;
     if (d.st === "借出" && e.st !== "借出") { d.src = { w: d.who, d: 0 }; e.ch = e.ch || "待充"; }
     if (e.st === "借出") e.ch = ""; else e.who = "";
-    const gone = [...d.iss.filter(x => !e.iss.includes(x)), ...(d.rem && !e.rem.trim() ? ["備註"] : []), ...(d.of === "需重灌" && e.of !== "需重灌" ? ["需要重灌"] : [])]; if (gone.length) fixed(d, gone, "管理者");
+    const gone = [...d.iss.filter(x => !e.iss.includes(x)), ...(d.rem && !e.rem.trim() ? ["備註"] : []), ...(d.of === "需重灌" && e.of !== "需重灌" ? ["需要重灌"] : [])]; if (gone.length) fixed(d, gone, BN());
     set("t", "類型", e.t); set("st", "狀態", e.st); set("who", "借給誰", e.who.trim()); set("ch", "充電", e.ch); set("of", "Office", e.of); set("rem", "備註", e.rem.trim());
     if (due !== d.due) { if (due != null) ch.push(`${day(due)}要還`); d.due = due; }
     if (e.st === "維修中" && d.rep == null) d.rep = 0; if (e.st !== "維修中") { d.rep = null; delete d.chk; }
@@ -1267,7 +1278,7 @@ const A = {
   // 修好拿回來還不能借：先檢查，沒問題才入庫；還有問題就再走一次
   repOk(c) { const d = DEV[c]; A.note1(c, "修好了，等檢查"); d.chk = true; toast("b", `${c} 檢查過才能借`); },
   chkBad(v) { if (!v.includes("|")) return S.ckO = S.ckO === v ? "" : v; const [c, x] = v.split("|"), d = DEV[c]; A.note1(c, `檢查：還有問題${x ? "，" + x : ""}`); if (x) d.iss = [...new Set([...d.iss, x])]; Object.assign(d, { st: "待處理", rep: null, ch: "待充", okd: hard(d) }); delete d.chk; S.ckO = ""; },
-  chkOk(c) { const d = DEV[c], xs = d.iss.filter(broke); A.note1(c, "檢查過，沒問題"); delete d.chk; if (d.rem && d.iss.filter(x => !broke(x)).every(x => SOFT.includes(x))) xs.push("備註"); fixed(d, xs, "管理者"); Object.assign(d, { st: "在庫", iss: d.iss.filter(x => !broke(x)), miss: (d.miss || []).filter(m => SUB.缺件.includes(m)), rem: xs.includes("備註") ? "" : d.rem, rep: null, ch: "待充" }); restSt(d); if (d.st !== "在庫") toast("b", `${c} 還有：${issTxt(hard(d), d.miss)}`); },
+  chkOk(c) { const d = DEV[c], xs = d.iss.filter(broke); A.note1(c, "檢查過，沒問題"); delete d.chk; if (d.rem && d.iss.filter(x => !broke(x)).every(x => SOFT.includes(x))) xs.push("備註"); fixed(d, xs, BN()); Object.assign(d, { st: "在庫", iss: d.iss.filter(x => !broke(x)), miss: (d.miss || []).filter(m => SUB.缺件.includes(m)), rem: xs.includes("備註") ? "" : d.rem, rep: null, ch: "待充" }); restSt(d); if (d.st !== "在庫") toast("b", `${c} 還有：${issTxt(hard(d), d.miss)}`); },
   svO(v) { S.svO = S.svO === v ? "" : v; S.svX = S.svt = ""; }, svX(v) { S.svX = S.svX === v ? "" : v; S.svt = ""; setTimeout(() => $("#svt")?.focus()); },
   svGo(v) { const [c, x, p, w] = v.split("|"), how = w || (S.svt || "").trim(); S.did = ""; if (!how) return toast("b", "寫一句怎麼解決的"); S.svX = S.svt = ""; solve(c, x, p, how); },
   unsolve(v) { const [c, at] = v.split("|"); unsolve(c, +at); },
@@ -1279,15 +1290,16 @@ const A = {
   pBack() { const f = S.pf; S.pf = null; S.pp = S.pe = S.px = ""; if (!f) return; A.bt(f.t); S.wk = f.wk || "要做"; if (f.t !== "現況") { S.bd = f.bd; S.bw.calD = f.d; S.bw.calM = f.m; } },
   pOne(v) { const f = { t: S.bt, wk: S.wk, bd: S.bd, d: S.bw.calD, m: S.bw.calM }; S.pf = null; if (S.bt !== "人員") { A.bt("人員"); S.pf = f; } S.bw.calD = null; S.bw.calM = 0; S.pp = v; S.pe = S.px = S.pOpen = ""; setTimeout(() => top0("b")); },
   pAdd() {
-    const n = (S.pn || "").replace(/\s/g, ""), p = PEOPLE.find(x => x.n === n); S.did = ""; if (!n) return toast("b", "請打名字"); if (n === "管理者" || (p && !p.off)) return toast("b", `已經有${n}了`); const w = (S.pw || "").trim(); if (!w) return toast("b", "請設密碼");
-    if (p) { p.off = p.lock = false; p.pw = w; } else PEOPLE.push({ n, pw: w }); S.pn = S.pw = ""; S.did = n;
+    const n = (S.pn || "").replace(/\s/g, ""), p = PEOPLE.find(x => x.n === n); S.did = ""; if (!n) return toast("b", "請打名字"); if (n === "開發者" || (p && !p.off)) return toast("b", `已經有${n}了`); const w = (S.pw || "").trim(); if (w.length < 4) return toast("b", "密碼至少 4 個字");
+    const q = p || { n }; if (p) p.off = p.lock = false; else PEOPLE.push(q); q.pw = w; const r0 = iMain() ? S.pnR || "w" : "w"; if (rk(q) !== r0) setRole(q, r0); S.pn = S.pw = S.pnR = ""; S.did = `${n}（${ROLE[r0]}）`;
   },
-  pEdit(v) { S.pe = v; S.pv = v; S.px = S.pk = ""; }, pAsk(v) { S.px = v; S.pe = ""; },
+  pnR(v) { S.pnR = v; }, pRq(v) { S.pr = v; }, pRole(n) { const p = PEOPLE.find(x => x.n === n); S.pr = ""; setRole(p, p.role === "b" ? "w" : "b"); },
+  pEdit(v) { S.pe = v; S.pr = ""; S.pv = v; S.px = S.pk = ""; }, pAsk(v) { S.px = v; S.pe = ""; },
   // 改名：以前做過的、手上的工作都跟著換成新名字
   pSave() {
-    const a = S.pe, n = (S.pv || "").replace(/\s/g, ""); S.did = ""; if (!n) return toast("b", "請打名字"); if (n !== a && (n === "管理者" || PEOPLE.some(x => x.n === n))) return toast("b", `已經有${n}了`);
-    const p = PEOPLE.find(x => x.n === a), w = (S.pk || "").trim(); if (w) p.pw = w; S.pk = ""; if (w) toast("b", `${n} 的密碼改好了`); if (n === a) { S.pe = ""; S.did = w ? `改了 ${a} 的密碼` : ""; return; }
-    p.n = n; LOG.forEach(l => { if (l.who === a) l.who = n; }); PHOTO.forEach(x => { if (x.who === a) x.who = n; }); TASK.forEach(t => { t.to = toOf(t).map(x => x === a ? n : x); if (t.doer === a) t.doer = n; }); Object.values(DEV).forEach(d => { if (d.add && d.add.w === a) d.add.w = n; });
+    const a = S.pe, n = (S.pv || "").replace(/\s/g, ""); S.did = ""; if (!n) return toast("b", "請打名字"); if (n !== a && (n === "開發者" || PEOPLE.some(x => x.n === n))) return toast("b", `已經有${n}了`);
+    const p = PEOPLE.find(x => x.n === a), w = (S.pk || "").trim(); if (w && w.length < 4) return toast("b", "密碼至少 4 個字"); if (w) p.pw = w; S.pk = ""; if (w) toast("b", `${n} 的密碼改好了`); if (n === a) { S.pe = ""; S.did = w ? `改了 ${a} 的密碼` : ""; return; }
+    p.n = n; LOG.forEach(l => { if (l.who === a) l.who = n; }); PHOTO.forEach(x => { if (x.who === a) x.who = n; }); TASK.forEach(t => { t.to = toOf(t).map(x => x === a ? n : x); if (t.doer === a) t.doer = n; if (t.by === a) t.by = n; }); Object.values(DEV).forEach(d => { if (d.add && d.add.w === a) d.add.w = n; if ((d.last || "").startsWith(a + " ")) d.last = n + d.last.slice(a.length); (d.fx || []).forEach(x => { if (x.w === a) x.w = n; }); }); meNm(a, n);
     if (S.me === a) S.me = n; if (S.bd === a) S.bd = n; if (S.pp === a) S.pp = n; S.pe = ""; S.did = `${a} 改名為 ${n}${w ? "，也改了密碼" : ""}`;
   },
   // 停用：馬上登出、進不來；手上的工作變回還沒人做
@@ -1295,8 +1307,10 @@ const A = {
   pDel(v) { PEOPLE.find(x => x.n === v).off = true; TASK.forEach(t => { t.to = toOf(t).filter(x => x !== v); }); S.px = S.pp = ""; if (S.bd === v) S.bd = null; if (S.me === v) A.leave(); },
 };
 
+// 改到自己的名字時，正式版要一起換登入的名字
+function meNm() {}
 /* ===== 開發者：每個操作都記，只增加、不能改 ===== */
-const OPS = [], W = () => S.me || "（還沒登入）", B = () => "管理者", ln = v => LOG.find(l => l.id === +v), lt = l => `${l.who} ${day(l.day)}的「${l.manual || l.jobs.join("＋")}」`;
+const OPS = [], W = () => S.me || "（還沒登入）", B = () => BN(), ln = v => LOG.find(l => l.id === +v), lt = l => `${l.who} ${day(l.day)}的「${l.manual || l.jobs.join("＋")}」`;
 // 每個動作：[誰, 做之前先算好的說明]
 const DESC = {
   qFind: () => { S.did = ""; return [W(), () => S.did]; }, mReg: () => { S.did = ""; return [B(), () => S.did]; },
@@ -1314,7 +1328,7 @@ const DESC = {
   photo: () => [W(), "回報認不出的設備"], manual: v => [W(), `說「${taskOf(v).name}」做完了`], unmanual: v => [W(), `取消「${taskOf(v).name}」做完了`],
   send: () => [B(), () => `加一件：${S.did}`], rep: c => [B(), `${c} 報修`], brk: c => [B(), `${c} 確認不能借，待整修`], srtNew: () => [B(), () => "另外分一類"], giveBack: () => [B(), "王老師的都還了"], backAll: () => [B(), () => S.did], give: () => [B(), () => S.did], tw: () => [B(), () => S.did], deOk: () => [B(), () => S.did], repOk: c => [B(), `${c} 修好了，等檢查`], chkOk: c => [B(), `${c} 檢查過，沒問題`], chkBad: v => [B(), v.includes("|") && `${v.split("|")[0]} 檢查：還有問題 ${v.split("|")[1]}`], svGo: () => [B(), () => S.did], unsolve: () => [B(), () => S.did], confirm: v => [B(), `確認完成「${taskOf(v).name}」`],
   edSet: v => { const [id, c, x] = v.split("|"), old = (ln(id).exc[c] || []).join("、") || "正常"; return [B(), () => `改 ${lt(ln(id))}：${c} 從「${old}」改成「${x === "其實沒做" ? "沒做" : (ln(id).exc[c] || []).join("、") || "正常"}」`]; },
-  backSome: v => [B(), `退回 ${span(S.rb || [])}：${lt(ln(v))}`], back1: v => [B(), `整筆退回 ${lt(ln(v))}`], photoOk: () => [B(), "處理好認不出的設備"], pAdd: () => [B(), () => S.did && `新增人員 ${S.did}`], pSave: () => [B(), () => S.did], pDel: v => [B(), `刪除人員 ${v}`], pLock: v => [B(), () => `${PEOPLE.find(p => p.n === v).lock ? "停用" : "恢復"} ${v}`],
+  backSome: v => [B(), `退回 ${span(S.rb || [])}：${lt(ln(v))}`], back1: v => [B(), `整筆退回 ${lt(ln(v))}`], photoOk: () => [B(), "處理好認不出的設備"], pAdd: () => [B(), () => S.did && `新增人員 ${S.did}`], pSave: () => [B(), () => S.did], pDel: v => [B(), `刪除人員 ${v}`], pRole: v => [B(), () => `${v} 改成${ROLE[rk(PEOPLE.find(p => p.n === v))]}`], pLock: v => [B(), () => `${PEOPLE.find(p => p.n === v).lock ? "停用" : "恢復"} ${v}`],
   srtTo: v => [B(), `把沒吊牌的 ${[...S.srt].join("、")} 分到「${BATCH.find(b => b.id === v).name}」`],
 };
 /* 動到什麼：做之前先記住每台長怎樣，做完比一次，寫成「哪台、哪一欄、從什麼變什麼」。不用每個動作自己寫 */
@@ -1322,7 +1336,7 @@ const FLD = { 編號: d => d.id, 類型: d => d.t, 狀態: d => shownSt(d), 借�
 const shot = () => { const bat = {}; BATCH.forEach(b => b.codes.forEach(c => bat[c] = b.name)); return {
   dev: Object.fromEntries(Object.values(DEV).map(d => [d.id, Object.fromEntries(Object.entries(FLD).map(([k, f]) => [k, k === "哪一批" ? bat[d.id] || "" : f(d)]))])),
   task: Object.fromEntries(TASK.map(t => [t.id, { n: t.name, to: toOf(t).join("、"), fin: t.finish || t.manual ? "做完" : "" }])),
-  ppl: Object.fromEntries(PEOPLE.map((p, i) => [i, { n: p.n, s: p.off ? "刪除" : p.lock ? "停用" : "可以用", w: p.pw || "" }])),
+  ppl: Object.fromEntries(PEOPLE.map((p, i) => [i, { n: p.n, s: p.off ? "刪除" : p.lock ? "停用" : "可以用", r: ROLE[rk(p)], w: p.pw || "" }])),
   cfg: { 暫停登記: CFG.stop ? "暫停中" : "正常", 借出預設: CFG.days + " 天", 收起來的選項: CFG.off.join("、"), 管理者密碼: CFG.adm, 選項: Object.values(SUB).flat().join("、") } }; };
 function changes(a, b) {
   a = { ...a, dev: { ...a.dev } };   // 比對時不能動到原本那份
@@ -1331,7 +1345,7 @@ function changes(a, b) {
   const one = gone.length === 1 && nw.length === 1; nw.forEach(c => { const o = gone.find(x => one || a.dev[x].產編 === b.dev[c].產編); if (o) { gone.splice(gone.indexOf(o), 1); add(c, "編號", o, c); a.dev[c] = a.dev[o]; } else add(c, "設備", "", "新增"); }); gone.forEach(c => add(c, "設備", "在總表", "刪掉"));
   Object.keys(b.dev).forEach(c => a.dev[c] && Object.keys(FLD).forEach(f => { if (f !== "編號" && a.dev[c][f] !== b.dev[c][f]) add(c, f, a.dev[c][f], b.dev[c][f]); }));
   Object.entries(b.task).forEach(([i, t]) => { const o = a.task[i]; if (!o) return add("「" + t.n + "」", "工作", "", "新增"); if (o.to !== t.to) add("「" + t.n + "」", "分給誰", o.to, t.to); if (o.fin !== t.fin) add("「" + t.n + "」", "工作", o.fin, t.fin || "還沒做完"); });
-  Object.entries(b.ppl).forEach(([i, p]) => { const o = a.ppl[i]; if (!o) return add(p.n, "人員", "", "新增"); if (o.n !== p.n) add(p.n, "名字", o.n, p.n); if (o.s !== p.s) add(p.n, "人員", o.s, p.s); if (o.w !== p.w) add(p.n, "密碼", "", "換新的"); });
+  Object.entries(b.ppl).forEach(([i, p]) => { const o = a.ppl[i]; if (!o) return add(p.n, "人員", "", "新增"); if (o.n !== p.n) add(p.n, "名字", o.n, p.n); if (o.s !== p.s) add(p.n, "人員", o.s, p.s); if (o.r !== p.r) add(p.n, "身份", o.r, p.r); if (o.w !== p.w) add(p.n, "密碼", "", "換新的"); });
   Object.entries(b.cfg).forEach(([k, v]) => { if (a.cfg[k] !== v) k === "管理者密碼" ? add("設定", k, "", "換新的") : add("設定", k, a.cfg[k], v); });
   return [...m.values()];
 }
@@ -1430,7 +1444,7 @@ function dRes() {
   const tb = S.dtb || "總表", T = TBS[tb], q = flat(S.dq || "");
   if (tb === "操作紀錄") return dOps();
   if (tb === "總表") {
-    const ds = dList(), ks = Object.keys(FN), ps = q ? ["管理者", ...PEOPLE.map(p => p.n)].filter(n => flat(n).includes(q)) : [];
+    const ds = dList(), ks = Object.keys(FN), ps = q ? PEOPLE.map(p => p.n).filter(n => flat(n).includes(q)) : [];
     return `${ps.length ? `<div class="card hwl">${ps.map(n => `<div class="item"><button class="pbtn" data-a="dP" data-v="${esc(n)}"><b class="g">${esc(n)}</b><span class="small">這個人的帳號和紀錄</span><span>›</span></button></div>`).join("")}</div>` : ""}
       ${ps.length && !ds.length ? "" : `<div class="flts f7">${["全部", ...KINDS.map(x => x[0])].map(k => { const n = k === "全部" ? Object.keys(DEV).length : inKind(k).length, on = (S.dk || "全部") === k; return `<button class="${on ? "on" : ""} ${n ? "" : "z"}" data-a="dk" data-v="${k}" aria-pressed="${on}"><b>${n}</b><span>${k}</span></button>`; }).join("")}</div>
       <div class="tw all dtw"><table><thead><tr>${ks.map(k => `<th>${k}</th>`).join("")}</tr></thead><tbody>${ds.map(d => `<tr data-a="dGo" data-v="${esc(d.id)}">${ks.map(k => `<td>${k === "編號" ? `<button class="link" data-a="dGo" data-v="${esc(d.id)}"><b>${esc(d.id)}</b></button>` : cellOf(k, d)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="14">找不到</td></tr>`}</tbody></table></div>`}
@@ -1536,7 +1550,7 @@ function asPeek(fn) {
   fill(PV.S); PK = PV.PK; PEEKING = true;
   try { return fn(); } finally { PV.S = { ...S }; PV.PK = PK; fill(keep); PK = pk; PEEKING = false; }
 }
-const peekHtml = () => asPeek(PV.who === "管理者" ? vB : vW).replace(/ (id|for|list|aria-labelledby)="(\w+)"/g, ' $1="p_$2"').replace(/<(input|select|textarea)/g, '<$1 tabindex="-1"');
+const peekHtml = () => asPeek(isB(PV.who) ? vB : vW).replace(/ (id|for|list|aria-labelledby)="(\w+)"/g, ' $1="p_$2"').replace(/<(input|select|textarea)/g, '<$1 tabindex="-1"');
 function peekDo(b, a, v) {
   if (!LOOK.has(a)) return toast("d", "只能看，不能按");
   // 就算哪個動作會寫到資料，也整份放回去
@@ -1571,22 +1585,22 @@ function dTest(id) {
 function dPpl() {
   if ((S.dP || "").startsWith("t:")) return dTest(S.dP.slice(2));
   if (S.dP) return dPer(S.dP);
-  const ps = PEOPLE.filter(p => !p.off), off = PEOPLE.filter(p => p.off), nt = n => opsDay().filter(o => o.w === n && !LOGK.includes(o.k)).length;
+  const ps = PEOPLE.filter(p => !p.off), of = r => ps.filter(p => (p.role || "w") === r), off = PEOPLE.filter(p => p.off), nt = n => opsDay().filter(o => o.w === n && !LOGK.includes(o.k)).length;
   const row = (n, dot, sub, k) => `<div class="item"><button class="pbtn pln" data-a="dP" data-v="${esc(n)}">${dot}<b class="pnm">${esc(n)}</b><span class="g small">${sub}</span>${k ? `<b>今天 ${k} 個動作</b>` : ""}<span>›</span></button></div>`;
   const sub = p => p.lock ? '<b class="lk">已停用</b>' : lastIn(p.n) ? lastIn(p.n) + " 進來" : p.at ? "最後動作 " + p.at : "今天沒進來";
-  return `<div class="row ptop"><h3 class="ttl g">人員　${ps.length + 1} 人</h3>${S.dNew ? "" : btn("dNewO", "＋ 新增人員", "sm")}</div>
-    ${S.dNew ? `<div class="card"><div class="row"><h3 class="g">新增人員</h3>${btn("dNewO", "收起", "sm")}</div><div class="row"><input id="dnn" data-i="dnn" value="${esc(S.dnn || "")}" placeholder="名字" aria-label="名字" autocomplete="off" style="flex:1;min-width:0"><input id="dnw" data-i="dnw" value="${esc(S.dnw || "")}" placeholder="密碼" aria-label="密碼" autocomplete="off" style="flex:1;min-width:0">${btn("dNewGo", "新增", "pri")}</div></div>` : ""}
-    <h4>管理者</h4><div class="card">${row("管理者", dotOf({ at: S.bIn }), lastIn("管理者") ? lastIn("管理者") + " 進來" : (o => o ? "最後動作 " + o.t : "今天沒進來")(opsDay().filter(o => o.w === "管理者").at(-1)), nt("管理者"))}</div>
-    <h4>工讀生</h4><div class="card">${ps.map(p => row(p.n, dotOf(p), sub(p), nt(p.n))).join("") || '<div class="small">還沒有人</div>'}</div>
+  return `<div class="row ptop"><h3 class="ttl g">人員　${ps.length} 人</h3>${S.dNew ? "" : btn("dNewO", "＋ 新增人員", "sm")}</div>
+    ${S.dNew ? `<div class="card"><div class="row"><h3 class="g">新增人員</h3>${btn("dNewO", "收起", "sm")}</div><div class="row"><input id="dnn" data-i="dnn" value="${esc(S.dnn || "")}" placeholder="名字" aria-label="名字" autocomplete="off" style="flex:1;min-width:0"><input id="dnw" data-i="dnw" value="${esc(S.dnw || "")}" placeholder="密碼" aria-label="密碼" autocomplete="off" style="flex:1;min-width:0">${btn("dNewGo", "新增", "pri")}</div>${rolePick("dnR", S.dnR || "w", ["w", "b", "d"])}</div>` : ""}
+    ${[["d", "開發者"], ["b", "管理者"], ["w", "工讀生"]].map(([r, t]) => { const xs = of(r); return xs.length || r === "w" ? `<h4>${t}</h4><div class="card">${xs.map(p => row(p.n, dotOf(p), (rk(p) === "m" && of("b").length > 1 ? "主要　" : "") + sub(p), nt(p.n))).join("") || '<div class="small">還沒有人</div>'}</div>` : ""; }).join("")}
     ${off.length ? `<h4>刪掉的</h4><div class="card">${off.map(p => `<div class="item row"><b class="g">${esc(p.n)}</b>${btn("dPun", "救回來", "sm", p.n)}</div>`).join("")}</div>` : ""}${dTs()}`;
 }
 function dPer(n) {
-  const boss = n === "管理者", p = PEOPLE.find(x => x.n === n); if (!boss && (!p || p.off)) { S.dP = ""; return dPpl(); }
-  const ts = handOf(n), log = actOf(n).filter(o => LOGK.includes(o.k)).slice(-6).reverse(), ls = opList(true, n);
+  const p = PEOPLE.find(x => x.n === n); if (!p || p.off) { S.dP = ""; return dPpl(); }
+  const k = rk(p), self = n === DN(), ts = handOf(n), log = actOf(n).filter(o => LOGK.includes(o.k)).slice(-6).reverse(), ls = opList(true, n);
   return `<div class="row" style="margin-bottom:10px">${btn("dP", "‹ 人員", "link", "")}</div>
-    <div class="card"><div class="row"><h3 class="ttl g phd" style="margin:0">${dotOf(boss ? { at: S.bIn } : p)}<span>${esc(n)}</span></h3>${p && p.lock ? '<b class="lk">已停用</b>' : `<span class="small">${boss ? "管理者" : "工讀生"}</span>`}${boss || canIn(p) ? btn("peek", "看他的畫面", "pri", n) : ""}</div>
-      <div class="dac"><div><label for="dpw">重設密碼</label><div class="row"><input id="dpw" data-i="dpw" value="${esc(S.dpw || "")}" placeholder="打新的密碼" autocomplete="off">${btn("dPw", "重設", "", n)}</div></div>${boss ? "" : `<div><label for="dpn">改名字</label><div class="row"><input id="dpn" data-i="dpn" value="${esc(S.dpn ?? n)}" autocomplete="off">${btn("dPn", "改名", "", n)}</div></div>`}</div>
-      ${boss ? "" : S.dPx ? `<div class="gate"><b>要刪除${esc(n)}嗎？做過的紀錄會留著，之後可以救回來。</b><div class="acc two">${btn("dPxQ", "<b>不要</b>", "", "")}${btn("dPdel", "<b>確定刪除</b>", "danger", n)}</div></div>` : `<div class="acc">${p.lock ? btn("dPlk", "<b>恢復</b><span>可以再進來</span>", "on1", n) : btn("dPlk", "<b>停用</b><span>先不能進來，隨時可恢復</span>", "stp", n)}${btn("dPxQ", "<b>刪除</b><span>從名單拿掉</span>", "rmv", "1")}</div>`}</div>
+    <div class="card"><div class="row"><h3 class="ttl g phd" style="margin:0">${dotOf(p)}<span>${esc(n)}</span></h3>${p.lock ? '<b class="lk">已停用</b>' : `<span class="small">${ROLE[k]}</span>`}${canIn(p) && k !== "d" ? btn("peek", "看他的畫面", "pri", n) : ""}</div>
+      <div class="dac"><div><label for="dpw">重設密碼</label><div class="row"><input id="dpw" data-i="dpw" value="${esc(S.dpw || "")}" placeholder="打新的密碼" autocomplete="off">${btn("dPw", "重設", "", n)}</div></div><div><label for="dpn">改名字</label><div class="row"><input id="dpn" data-i="dpn" value="${esc(S.dpn ?? n)}" autocomplete="off">${btn("dPn", "改名", "", n)}</div></div></div>
+      ${self || p.lock ? "" : k === "m" ? '<div class="small" style="margin-top:10px">要換主要管理者，到另一位管理者那頁改</div>' : `<label>身份</label>${S.dRq ? `<div class="gate"><b>把${esc(n)}改成${ROLE[S.dRq]}？${S.dRq === "m" ? `${esc((mainB() || {}).n || "")}會變成一般管理者。` : "他要重新登入。"}</b><div class="acc two">${btn("dRq", "<b>不要</b>", "", "")}${btn("dRole", "<b>確定</b>", "pri", n)}</div></div>` : rolePick("dRq", k, k === "b" ? ["w", "b", "m", "d"] : ["w", "b", "d"])}`}
+      ${self || k === "m" ? "" : S.dPx ? `<div class="gate"><b>要刪除${esc(n)}嗎？做過的紀錄會留著，之後可以救回來。</b><div class="acc two">${btn("dPxQ", "<b>不要</b>", "", "")}${btn("dPdel", "<b>確定刪除</b>", "danger", n)}</div></div>` : `<div class="acc">${p.lock ? btn("dPlk", "<b>恢復</b><span>可以再進來</span>", "on1", n) : btn("dPlk", "<b>停用</b><span>先不能進來，隨時可恢復</span>", "stp", n)}${btn("dPxQ", "<b>刪除</b><span>從名單拿掉</span>", "rmv", "1")}</div>`}</div>
     <div class="d2"><div><h4>什麼時候進來</h4><div class="card">${log.map(o => `<div class="item row"><span class="tm">${(o.d || iso(0)) === iso(0) ? "今天" : o.d.slice(5).replace("-", "/")} ${o.t}</span><b class="g ${/錯/.test(o.x) ? "lk" : ""}">${esc(o.x)}</b></div>`).join("") || '<div class="small">還沒有紀錄</div>'}</div></div>
     <div><h4>手上的工作　${ts.length} 件</h4><div class="card">${ts.map(t => `<div class="item"><b>${esc(t.name)}</b>${tkBar(t)}</div>`).join("") || '<div class="small">沒有工作</div>'}</div></div></div>
     <h4>做過什麼</h4><div class="card opd">${ls.slice(0, S.dPm ? 300 : 12).map(o => opRow(o, true)).join("") || '<div class="small" style="padding:14px">還沒有紀錄</div>'}${ls.length > 12 && !S.dPm ? `<div style="padding:10px 16px;border-top:1px solid var(--line)">${btn("dPm", `看全部 ${ls.length} 筆`, "link")}</div>` : ""}</div>`;
@@ -1605,12 +1619,13 @@ function vD() {
 const iss1 = id => ISS.find(x => x.id === +id), issX = id => ISS.splice(ISS.findIndex(x => x.id === +id), 1);
 // 借管理者那邊的動作來用，只留開發者自己這一筆紀錄；沒做成就把原因跳出來
 function asDev(fn) { const o = OPS.length, b = BASE, m = [], up1 = TSINK; TSINK = m; let ok; try { ok = fn(); } finally { TSINK = up1; OPS.length = o; BASE = b; } if (!ok) toast("d", m[0] || "沒有改成"); return ok; }
+const DN = () => "開發者";   // 現在登入的開發者
 const DA = {
-  peek(n) { const p = PEOPLE.find(x => x.n === n); if (n !== "管理者" && !(p && canIn(p))) return; const o = structuredClone(n === "管理者" || S.me === n ? S : S0); PV = { who: n, PK: "", S: n === "管理者" ? { ...o, bIn: true } : { ...o, me: n, calOp: { ...(S.calOp || {}) } } }; top0("d"); return `看${n}的畫面`; },
+  peek(n) { const p = PEOPLE.find(x => x.n === n); if (!p || !canIn(p)) return; const o = structuredClone(isB(n) || S.me === n ? S : S0); PV = { who: n, PK: "", S: isB(n) ? { ...o, bIn: true } : { ...o, me: n, calOp: { ...(S.calOp || {}) } } }; top0("d"); return `看${n}的畫面`; },
   peekX() { PV = null; S.dt = "人員"; top0("d"); },
   dt(v) { const [t, k] = { 查: ["資料", "總表"], 紀錄: ["資料", "操作紀錄"], 資料: ["資料", "總表"], 備份: ["系統", "備份"], 設定: ["系統", "設定"], 版本: ["系統", "版本"], 健檢: ["系統", "健檢"], 畫面: ["人員"], 問題: ["現況"], 怎麼辦: ["現況"] }[v] || [v]; S.dt = t; if (t === "資料") { S.dtb = k; S.dq = ""; S.dk = ""; } if (t === "系統" && k) S.ds = k; S.dx = null; S.dxc = S.dP = ""; S.dSop = S.dDel = ""; S.dNew = false; S.bkA = 0; top0("d"); }, ds(v) { S.ds = v; top0("d"); },
-  dP(n) { S.dt = "人員"; S.dP = n; S.dpw = ""; S.dpn = null; S.dPx = S.dPm = false; S.tq = ""; top0("d"); }, dPm() { S.dPm = true; }, dPxQ(v) { S.dPx = !!v; }, dNewO() { S.dNew = !S.dNew; S.dnn = S.dnw = ""; },
-  dPw(n) { const v = (S.dpw || "").trim(); if (v.length < 4) return void toast("d", "至少 4 個字"); if (n === "管理者") { CFG.adm = v; S.bIn = false; } else PEOPLE.find(p => p.n === n).pw = v; S.dpw = ""; toast("d", n === "管理者" ? "換好了，要用新密碼重新登入" : "換好了，告訴他新密碼"); return `重設${n}的密碼`; },
+  dP(n) { S.dt = "人員"; S.dP = n; S.dpw = ""; S.dpn = null; S.dPx = S.dPm = false; S.tq = S.dRq = ""; top0("d"); }, dPm() { S.dPm = true; }, dPxQ(v) { S.dPx = !!v; }, dNewO() { S.dNew = !S.dNew; S.dnn = S.dnw = S.dnR = ""; }, dnR(v) { S.dnR = v; }, dRq(v) { S.dRq = v === rk(PEOPLE.find(p => p.n === S.dP)) ? "" : v; }, dRole(n) { const r = S.dRq; S.dRq = ""; if (!ROLE[r]) return; setRole(PEOPLE.find(p => p.n === n), r); toast("d", `${n} 現在是${ROLE[r]}`); return `${n} 改成${ROLE[r]}`; },
+  dPw(n) { const v = (S.dpw || "").trim(); if (v.length < 4) return void toast("d", "至少 4 個字"); PEOPLE.find(p => p.n === n).pw = v; S.dpw = ""; toast("d", "換好了，告訴他新密碼"); return `重設${n}的密碼`; },
   dPn(n) { const v = (S.dpn ?? n).replace(/\s/g, ""); if (!v || v === n) return void toast("d", "名字沒有改"); if (!asDev(() => { S.pe = n; S.pv = v; S.pk = ""; A.pSave(); return S.pe === ""; })) return; S.dP = v; S.dpn = null; toast("d", "改好了"); return `${n} 改名為 ${v}`; },
   dPlk(n) { asDev(() => { A.pLock(n); return true; }); const k = PEOPLE.find(p => p.n === n).lock; toast("d", k ? `${n} 已停用` : `${n} 可以進來了`); return `${k ? "停用" : "恢復"} ${n}`; },
   dPdel(n) { asDev(() => { A.pDel(n); return true; }); S.dP = ""; S.dPx = false; return `刪除人員 ${n}`; }, dPun(n) { PEOPLE.find(p => p.n === n).off = false; return `救回人員 ${n}`; },
@@ -1620,7 +1635,7 @@ const DA = {
   tClr(id) { localStorage.removeItem(TK + id); tEd(id, { at: "", r: Date.now() }); S.tq = ""; toast("d", "清好了"); return `清掉測試帳號「${tOf(id).n}」的假資料`; },
   tOff(id) { const x = tOf(id); tEd(id, { off: !x.off }); toast("d", x.off ? `${x.n} 可以用了` : `${x.n} 已停用`); return `${x.off ? "恢復" : "停用"}測試帳號「${x.n}」`; },
   tDel(id) { const n = tOf(id).n; testSet(tests().filter(x => x.id !== id)); localStorage.removeItem(TK + id); S.dP = S.tq = ""; toast("d", `${n} 刪掉了`); return `刪除測試帳號「${n}」`; },
-  dNewGo() { const n = (S.dnn || "").replace(/\s/g, ""); if ((S.dnw || "").trim().length < 4) return void toast("d", n ? "密碼至少 4 個字" : "請打名字"); if (!asDev(() => { S.pn = n; S.pw = S.dnw; A.pAdd(); return S.did === n; })) return; S.dnn = S.dnw = ""; S.dNew = false; return `新增人員 ${n}`; }, dw(v) { S.dw = v; }, opAll(v) { S.opAll = !!v; }, opD(v) { const [d, x] = v.split("|"); S.opD = { ...(S.opD || {}), [d]: x === "1" }; }, dSop(v) { S.dSop = S.dSop === v ? "" : v; },
+  dNewGo() { const n = (S.dnn || "").replace(/\s/g, ""); if ((S.dnw || "").trim().length < 4) return void toast("d", n ? "密碼至少 4 個字" : "請打名字"); if (!asDev(() => { S.pn = n; S.pw = S.dnw; S.pnR = ""; A.pAdd(); return !!S.did; })) return; const r = S.dnR || "w"; setRole(PEOPLE.find(p => p.n === n), r); S.dnn = S.dnw = S.dnR = ""; S.dNew = false; toast("d", `${n} 加好了`); return `新增人員 ${n}（${ROLE[r]}）`; }, dw(v) { S.dw = v; }, opAll(v) { S.opAll = !!v; }, opD(v) { const [d, x] = v.split("|"); S.opD = { ...(S.opD || {}), [d]: x === "1" }; }, dSop(v) { S.dSop = S.dSop === v ? "" : v; },
   vO(v) { S.vO = S.vO === v ? "" : v; }, dk(v) { S.dk = v; }, dGo(c) { S.dt = "資料"; S.dtb = "總表"; S.dxc = c; S.dx = null; S.dDel = ""; top0("d"); }, dtb(v) { S.dtb = v; S.oq = ""; S.dq = S.dxc = ""; S.dx = null; S.dk = ""; }, dWhy() { S.dWhy = !S.dWhy; }, dBackT() { S.dxc = ""; S.dx = null; if (finds(S.dq || "").length === 1) S.dq = ""; },
   dxOn(c) { S.dxc = c; S.dx = dxOf(c); }, dxNo() { S.dx = null; }, dxI(x) { S.dx.iss = flip(S.dx.iss, x); },
   dxOk() { const o = dxRun(); if (o.err) return void toast("d", o.err); S.dx = null; S.dxc = o.id; if (S.dq) S.dq = ""; toast("d", "存好了"); return `${o.id} 改資料`; },
@@ -1730,7 +1745,7 @@ function load() {
   if ((!o || o.d !== iso(0)) && (SCENE || TID) && !sessionStorage.g) return scene();   // 看示範時一律用原本那份假資料
   if (!o || o.d !== iso(0)) return;   // 隔天就從頭，示意的日期才對得上
   if (!o.PHOTO) o.S.cols.add("照片");
-  unpack(BOX, o);
+  unpack(BOX, o); if (!PEOPLE.some(p => p.role === "b")) PEOPLE.push({ n: "管理者", role: "b", main: true });   // 以前存的沒有管理者這一列
   if (!LOG.some(l => l.id < 0)) LOG.unshift(...OLD);
   seq = o.seq; Object.assign(S, o.S, { shift: false }); if (innerWidth < 820 && S.view === "both") S.view = "w";
   LOG.filter(l => !l.saved && !l.stuck).forEach(up);   // 關掉前還沒傳完的，打開後自動補傳
@@ -1764,7 +1779,7 @@ function render() {
 let KNOWN = null, NTT = 0;
 function news() {
   const m = new Map(), by = d => (LOG.filter(l => !l.back && !l.cancel && (l.exc[d.id] || (l.rem || {})[d.id])).sort(newer)[0] || {}).who || "";
-  reps().concat(Object.values(DEV).filter(d => d.st === "待處理")).forEach(d => [...d.iss, d.rem].filter(Boolean).forEach(x => m.set(`r|${d.id}|${x}`, { w: by(d) || "管理者", x: `${d.id} ${x}`, t: unOk(d) ? "回報不能借的，要你確認" : "回報", to: unOk(d) ? "等你" : d.st === "待處理" ? "待整修" : "回報", red: true })));
+  reps().concat(Object.values(DEV).filter(d => d.st === "待處理")).forEach(d => [...d.iss, d.rem].filter(Boolean).forEach(x => m.set(`r|${d.id}|${x}`, { w: by(d) || BN(), x: `${d.id} ${x}`, t: unOk(d) ? "回報不能借的，要你確認" : "回報", to: unOk(d) ? "等你" : d.st === "待處理" ? "待整修" : "回報", red: true })));
   const { need, pho, add } = waits();
   add.forEach(d => m.set("a|" + d.id, { w: d.add.w, t: "新增，要你確認", id: d.id, to: "等你" })); pho.forEach(l => m.set("p|" + l.id, { w: l.who, t: "送來掃不到的一台", x: "要你登記", to: "等你" })); need.forEach(t => m.set("n|" + t.id, { w: t.doer || toOf(t)[0], t: "做完了，要你確認", x: t.name, to: "等你" }));
   return m;
@@ -1773,7 +1788,7 @@ function later() { if (!KNOWN) return KNOWN = new Set(news().keys()); clearTimeo
 // 新的事情記在 S.unr，沒按已閱讀就一直在；管理者自己做的不算
 function notice(quiet) {
   clearTimeout(NTT); NTT = 0;
-  const m = news(), add = [...m].filter(([k, v]) => !KNOWN.has(k) && v.w !== "管理者").map(([k]) => k); KNOWN = new Set(m.keys());
+  const m = news(), add = [...m].filter(([k, v]) => !KNOWN.has(k) && v.w !== BN()).map(([k]) => k); KNOWN = new Set(m.keys());
   if (!add.length) return; S.unr = [...new Set([...(S.unr || []), ...add])];
   if (quiet) return; const a = document.activeElement; a && a.tagName === "INPUT" && a.closest("#b") ? soft() : (put("b", TID ? noBoss(vB()) : vB()), save());
 }

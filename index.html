@@ -51,7 +51,9 @@
   .pub{margin-top:18px} .pubs{padding-left:12px;border-left:3px solid var(--line)}
   .dv.und{border:1px dashed #94a3b8;color:#64748b;background:none} .lft{color:#92400e;background:#fef3c7;border-radius:99px;padding:2px 10px;font-size:14px;white-space:nowrap} .calb{min-height:46px;font-size:16px;font-weight:700} .calb .small{font-weight:400;margin-left:6px} .ntw{display:flex;gap:6px} .ntw .nt{flex:1;min-width:0} .nok{flex:none;width:52px;font-size:20px;font-weight:700;color:#15803d;border-radius:12px;padding:0}
   .pkb{display:flex;align-items:center;gap:10px;padding:9px 14px;background:#fef3c7;color:#78350f;border-bottom:1px solid #fcd34d} .pkb span{flex:1} .peek{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;overflow:hidden} .peek input,.peek select,.peek textarea{pointer-events:none}
-  html,body{overscroll-behavior-x:none} .pane main{flex:1;overflow:auto;padding:12px;touch-action:pan-y pinch-zoom;overscroll-behavior-x:contain}
+  html,body{overscroll-behavior-x:none} .hq{position:relative;border:1.5px solid rgba(255,255,255,.75);background:none;color:#fff;border-radius:50%;width:34px;height:34px;min-height:34px;padding:0;font-size:18px;font-weight:700;line-height:1;vertical-align:middle;flex:none} .hq:hover{background:rgba(255,255,255,.16)} .hq.nw::after{content:"";position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;background:#facc15}
+  #hlp{position:fixed;inset:0;z-index:70;overflow:hidden;cursor:pointer;touch-action:none} #hlp .ho{position:absolute;border-radius:12px;box-shadow:0 0 0 3px #facc15,0 0 0 9999px rgba(15,23,42,.72);transition:all .2s ease-out} #hlp .hb{position:absolute;background:#fff;color:var(--ink);border-radius:14px;padding:14px 16px;box-shadow:0 10px 30px rgba(15,23,42,.4);cursor:default} #hlp .hb h3{margin:0 0 4px;font-size:18px} #hlp .hb p{margin:0 0 12px;line-height:1.55} #hlp .hb .row{gap:8px} @media (prefers-reduced-motion:reduce){#hlp .ho{transition:none}}
+  .pane main{flex:1;overflow:auto;padding:12px;touch-action:pan-y pinch-zoom;overscroll-behavior-x:contain}
   #stage .pane[data-sw="1"] main{animation:swl .2s ease-out} #stage .pane[data-sw="-1"] main{animation:swr .2s ease-out} @keyframes swl{from{opacity:.4;transform:translateX(70px)}} @keyframes swr{from{opacity:.4;transform:translateX(-70px)}} @media (prefers-reduced-motion:reduce){#stage .pane[data-sw] main{animation:none}}
   .mix{display:flex;gap:2px;height:10px;margin:10px 0 6px} .mix i{border-radius:3px} .bcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px} .bcs .card{margin:0} .kd i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
   .lst>div{display:flex;gap:14px;padding:9px 0;border-top:1px solid var(--line);flex-wrap:wrap} .lst>div:first-child{border:0} .lst>div>span:first-child{width:92px;color:#475569}
@@ -486,7 +488,7 @@ const lwList = () => `<datalist id="lws">${[...new Set([...Object.values(DEV).fl
 function vW() {
   if (CFG.stop) return `<header><b>教發工作</b><span>${esc(S.me)}　${btn("leave", "登出", "sm")}</span></header><main><div class="card" style="text-align:center;margin-top:12vh;padding:32px 16px"><h3 style="font-size:22px">系統整理中</h3><p>先不要登記，等一下再回來。</p></div></main>`;
   const body = S.wt === "工作" ? (S.task ? wDo() : wTasks()) : S.wt === "掃描" ? wDo() : wLog();
-  return `<header><b>教發工作</b><span>${esc(S.me)}　${btn("leave", "登出", "sm")}</span></header><main>${body}${lwList()}</main>
+  return `<header><b>教發工作</b><span>${esc(S.me)}　${hBtn("w")}　${btn("leave", "登出", "sm")}</span></header><main>${body}${lwList()}</main>
   <nav>${[["工作", "我的工作"], ["掃描", "掃描"], ["做過", "我做過的"]].map(([k, n]) => btn("wt", n, S.wt === k ? "on" : "", k)).join("")}</nav>${askBox()}`;
 }
 function wTasks() {
@@ -656,7 +658,7 @@ function wLog() {
 function vB() {
   const doing = S.bt === "掃描" || (["現況", "人員", "紀錄"].includes(S.bt) && (S.bw.task || S.bw.when !== "現在"));
   const body = doing ? bwHtml(() => wDo() + askBox()) + lwList().replace('"lws"', '"b_lws"') : ({ 紀錄: bWork, 總表: bTable, 人員: bPeople }[S.bt] || bNow)();
-  const td = fresh(); return `<header><b>管理者</b><span>${esc(BN())}　<button class="bell" data-a="bell" data-v="" aria-expanded="${!!S.bell}" aria-label="通知，${td.length} 件新的">🔔${td.length ? `<i>${td.length}</i>` : ""}</button>　${btn("bOut", "登出", "sm")}</span></header>${S.bell && !td.length ? `<div class="bellp"><b>沒有新消息</b></div>` : ""}${nws()}<main>${body}</main><nav>${[["現況", "現況"], ["掃描", "登記"], ["紀錄", "工作"], ["人員", "人員"]].map(([k, n]) => btn("bt", n, S.bt === k || (k === "現況" && S.bt === "總表") ? "on" : "", k)).join("")}</nav>${phBox()}`;
+  const td = fresh(); return `<header><b>管理者</b><span>${esc(BN())}　<button class="bell" data-a="bell" data-v="" aria-expanded="${!!S.bell}" aria-label="通知，${td.length} 件新的">🔔${td.length ? `<i>${td.length}</i>` : ""}</button>　${hBtn("b")}　${btn("bOut", "登出", "sm")}</span></header>${S.bell && !td.length ? `<div class="bellp"><b>沒有新消息</b></div>` : ""}${nws()}<main>${body}</main><nav>${[["現況", "現況"], ["掃描", "登記"], ["紀錄", "工作"], ["人員", "人員"]].map(([k, n]) => btn("bt", n, S.bt === k || (k === "現況" && S.bt === "總表") ? "on" : "", k)).join("")}</nav>${phBox()}`;
 }
 // 借出中：誰借了哪幾台、什麼時候還；還回來按一下就好
 function lendBox() {
@@ -1202,7 +1204,7 @@ const A = {
   },
   note1(c, t) { const l = { ...L0, exc: {}, wrong: [], prev: {}, id: nid(), who: BN(), day: 0, rec: 0, time: clock(), jobs: [], codes: [], manual: `${c} ${t}` }; LOG.push(l); const d = DEV[c]; (d.hist = d.hist || []).push({ d: 0, t }); d.log = l.id; },
   // 還回來：跟工讀生掃歸還是同一筆紀錄，自動排進要充電的
-  bell() { S.bell = !S.bell; }, bellGo(v) { S.bell = false; A.bt("現況"); A.nv(v); },
+  help(id) { S.bell = false; setTimeout(() => helpGo(id)); }, bell() { S.bell = !S.bell; }, bellGo(v) { S.bell = false; A.bt("現況"); A.nv(v); },
   // 已閱讀：收起通知；事情還沒處理的，等你處理裡面照樣留著
   read() { S.unr = []; }, read1(i) { const g = fresh()[i]; if (g) S.unr = S.unr.filter(k => !g.ks.includes(k)); }, readGo(i) { const g = fresh()[i]; S.unr = S.unr.filter(k => !g.ks.includes(k)); A.bellGo(g.to); },
   pk(v) { if (PT === "mouse") return A.nv(v); PK = PK === v ? "" : v; },
@@ -1970,6 +1972,55 @@ function leaving(a, v) {
   S.go = [a, v]; render(); $(".dlg .ok")?.focus(); return true;
 }
 document.addEventListener("click", e => { if (e.target.classList.contains("dim")) { A.goStay(); asBoss(A.goStay); return render(); } const b = e.target.closest("[data-a]"); if (!b || b.disabled) return; S.shift = e.shiftKey; { const bs = !!b.closest("[data-bw]"), f = () => isPh(b.dataset.a, b.dataset.v); b.classList.remove("hitb"); void b.offsetWidth; b.classList.add("hitb"); if (!b.closest(".peek") && (bs ? asBoss(f) : f())) return void takePh(b.dataset.a, b.dataset.v, bs); } if (b.closest("[data-bw]")) { asBoss(() => { if (!leaving(b.dataset.a, b.dataset.v)) A[b.dataset.a](b.dataset.v); }); REDO = false; return render(); } if (leaving(b.dataset.a, b.dataset.v)) return; A[b.dataset.a](b.dataset.v); render(); });
+/* ===== 每一頁的「？」：把那一頁真的按鈕一個一個圈起來，一個只講一句。只看不動，不會改到資料 =====
+   一列是 [要圈的東西, 標題, 一句話]；那一頁沒有的東西會自己跳過 */
+const HSEEN = "jf-help", hBtn = id => { if (PEEKING) return ""; let s = ""; try { s = localStorage.getItem(HSEEN); } catch (e) {} return btn("help", "？", "hq" + (s ? "" : " nw"), id, 'aria-label="這一頁怎麼用" title="這一頁怎麼用"'); };
+const H_CAM = { 借出: "吊牌放進框裡，掃到就借出了，一台接一台掃。", 歸還: "還回來的掃一下就好，不用再填。", 整備: "掃到就記下來，一台接一台掃。", 查詢: "掃一下，就看到這台現在怎樣。", 新增: "掃機身貼紙上的 16 碼產編。", 盤點: "看到一台掃一台。" };
+const H_LOG = [["[data-a=calO]", "看哪一天", "點開行事曆，選日期就看到那天。"]];
+const H_DO = () => [
+  ["select.act", "先選要做什麼", "借出、歸還、充電那些，都在這裡換。"], [".chips:has([data-a=job])", "這次做哪幾樣", "可以一次選好幾樣，掃到就一起記。"],
+  [".card:has([data-i=lw])", "借給誰、哪天還", "先填好再掃。之前借走忘了記的，按「補登借出」。"], [".card:has([data-i=hb])", "不用掃也可以", S.bw.act === "新增" ? "直接打 16 碼產編。" : "直接打編號，A-05～08 這樣一次好幾台也行。"],
+  [".cam", "掃描", H_CAM], [":is([data-a=tyOpen],#missBox)", "掃不到的時候", "吊牌壞了或看不清楚，按這裡自己打。"], [".askno", "現在有吊牌了嗎", "看到吊牌就把編號打進去；還沒有就按「還沒有」。"],
+  [".tick", "做好的打勾", "做好一台點一台，馬上就存。點錯了再點一下。"], [".shl", "一台拍一張", "按「拍這台」，拍完自己打勾。"], ["[data-a=bxAll]", "全部做好了", "按一下，全部打勾。"], ["[data-a=manual]", "做完了", "做完按這裡就好。"],
+  ["[data-a=undoLast]", "按錯了", "剛剛那台記錯，按這裡取消。"], ["[data-a=ex]", "有狀況", "壞掉、少東西，按這裡選是什麼問題。"], ["[data-i=note]", "備註", "有什麼要交代的寫這裡，沒有就空著。"], ["[data-a=back]", "回去", "做到一半也可以走，做過的都存好了。"]];
+const H_W = { 工作: [["[data-a=task]", "要做的工作", "點進去開始做，做到幾台看得到。"], ["main .card.small", "要做的工作", "有事要給你做，就會出現在這裡。"], ["[data-a=oth]", "大家都可以做的", "還沒有人做的，點開挑一件。"]], 做過: [...H_LOG, ["[data-a=gp]", "做過的", "點開看是哪幾台。記錯了，今天的可以自己改。"], ["main .card.small", "做過的", "掃過、打勾過的，都會列在這裡。"]] };
+const H_B = {
+  現況: [[".nws", "新消息", "工讀生剛做的事。看過按 ✓，就不會再出現。"], [".allb", "找一台", "打編號或產編，看它在哪、誰借走、照片。"], [".leg", "現在怎樣", "點一格，就看到是哪幾台。"], [".card.todo", "等你處理", "工讀生回報的、要你確認的，都在這裡。"], [".bcs", "每一批", "點一批，看裡面每一台和最後是誰做的。"], [".bell", "通知", "有新的事，這裡會出現紅色數字。"]],
+  裡面: [["[data-a=numOk]", "確認編號", "看照片對一下，對了再按，才會真的改。"], ["main .card", "這裡有哪些", "一台一台或一批一批列出來。要處理的，按鈕就在旁邊。"], ["[data-a=toWork]", "交給人做", "按這裡去分工，選工作、點名字就好。"], ["[data-a=nv]", "回去", "按這裡回到現況。"]],
+  總表: [["[data-i=fq]", "找一台", "打編號或產編，下面馬上只剩那一台。"], ["[data-a=deOn]", "改資料", "狀態、編號、備註，都按「修改」。"], ["[data-a=phNew]", "照片", "可以自己拍，也可以請人拍。"], ["[data-a=flt]", "只看一種", "點一下，只看借出、逾期或要充電的。"], ["[data-a=cfo]", "每一欄都能篩", "點欄位名字，勾你要看的。"], ["tbody [data-a=dSee]", "點一台", "看照片、借還紀錄，也可以改。"]],
+  要做: [[".seg2", "要做的、做過的", "左邊分工作，右邊看大家做了什麼。"], [".wkl", "先勾工作", "可以一次勾好幾件。"], [".giv", "再點名字", "點誰就交給誰，他馬上看得到。"], ["[data-a=twO]", "換人、加人", "做到一半也能換，做過的會留著。"], ["[data-a=fOn]", "加一件", "系統沒列出來的事，自己加。"], ["#addBox", "加一件", "選做什麼、哪幾台、給誰，再按加入。"]],
+  做過的: [[".seg2", "要做的、做過的", "左邊分工作，右邊看大家做了什麼。"], [".seg2:has([data-a=vw]),[data-a=vw]", "看人、看事情", "看每個人做了什麼，或每件事是誰做的。"], ...H_LOG, ["[data-a=gp]", "點開看細節", "看是哪幾台。做得不對，可以退回請他重做。"]],
+  人員: [["[data-a=pOne]", "點名字", "看他手上有什麼、做過什麼；改名、停用也在裡面。"], ["[data-a=pnO]", "新增人員", "打名字就好，密碼空著就用預設的。"]],
+  一個人: [["[data-a=pEdit]", "修改", "改名字、換密碼都在這裡。"], [".acc", "停用、刪除", "停用是先不能進來，隨時可以恢復。刪除會再問一次。"], ["main h4 + .card", "手上的工作", "點一件，就到分工那裡。"], ...H_LOG, ["[data-a=gp]", "他做過的", "點開看是哪幾台，不對可以退回。"], ["[data-a=pBack]", "回去", "按這裡回到上一頁。"]] };
+function helpList(id) {
+  const act = id === "w" ? S.act : S.bw.act, doing = !!$(`#${id} [data-bw] :is(select.act,.tick,[data-a=back],[data-a=lateNo])`);
+  const l = id === "w" ? (S.wt === "掃描" || S.wt === "工作" && S.task ? H_DO() : H_W[S.wt]) : doing ? H_DO() : S.bt === "紀錄" ? H_B[S.wk === "做過" ? "做過的" : "要做"] : S.bt === "人員" ? H_B[$("#b [data-a=pBack]") ? "一個人" : "人員"] : S.bt === "現況" && S.nv ? H_B.裡面 : H_B[S.bt];
+  const seen = new Set(), at = q => [...document.querySelectorAll(`#${id} ${q}`)].find(e => e.offsetParent && !e.disabled || e.matches("[data-a=give]"));
+  return [...l, ["nav", "換一頁", "按下面這排，或在畫面中間左右滑。每一頁都有自己的「？」。"]].filter(([q, t]) => { const k = t; if (seen.has(k) || !at(q)) return false; seen.add(k); return true; }).map(([q, t, x]) => ({ at: () => at(q), t, x: typeof x === "string" ? x : x[act] }));
+}
+let HP = null;
+function helpOff() { if (!HP) return; clearInterval(HP.tm); $("#hlp")?.remove(); const m = $(`#${HP.id} main`), h = HP; HP = null; if (m) m.scrollTop = h.y; $(`#${h.id} .hq`)?.focus({ preventScroll: true }); }
+function helpGo(id) {
+  helpOff(); const ls = helpList(id); if (!ls.length) return; try { localStorage.setItem(HSEEN, "1"); } catch (e) {} render();
+  HP = { id, ls, i: 0, y: $(`#${id} main`).scrollTop }; const e = document.createElement("div"); e.id = "hlp"; e.setAttribute("role", "dialog"); e.setAttribute("aria-modal", "true"); e.setAttribute("aria-label", "這一頁怎麼用"); e.innerHTML = '<div class="ho"></div><div class="hb" aria-live="polite"></div>'; document.body.append(e);
+  e.onclick = v => { v.stopPropagation(); const b = v.target.closest("button"); if (b ? b.dataset.h === "x" : false) return helpOff(); if (b && b.dataset.h === "p") return helpAt(HP.i - 1); if (!b && v.target.closest(".hb")) return; helpAt(HP.i + 1); };
+  HP.tm = setInterval(helpPos, 250); helpAt(0);
+}
+function helpAt(i) {
+  if (!HP || i < 0) return; if (i >= HP.ls.length) return helpOff(); HP.i = i; const s = HP.ls[i], n = HP.ls.length, el = s.at(); if (!el) return helpAt(i + 1);
+  const m = el.closest("main"); if (m) { const a = el.getBoundingClientRect(), b = m.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom - 40) el.scrollIntoView({ block: a.height > b.height * .5 ? "start" : "center" }); }
+  $("#hlp .hb").innerHTML = `<h3>${s.t}</h3><p>${s.x}</p><div class="row"><span class="small g">${i + 1}／${n}</span>${i < n - 1 ? '<button class="sm" data-h="x">不看了</button>' : ""}${i ? '<button class="sm" data-h="p">上一個</button>' : ""}<button class="sm pri" data-h="n">${i < n - 1 ? "下一個" : "知道了"}</button></div>`; helpPos(); $("#hlp [data-h=n]").focus({ preventScroll: true });
+}
+// 圈的位置跟著畫面走：資料更新、轉向、縮放都會重算
+function helpPos() {
+  if (!HP) return; const el = HP.ls[HP.i].at(), o = $("#hlp .ho"), b = $("#hlp .hb"); if (!el) return $(`#${HP.id} .hq`) ? helpAt(HP.i + 1) : helpOff();
+  const r = el.getBoundingClientRect(), m = el.closest("main"), v = m ? m.getBoundingClientRect() : { top: 0, bottom: innerHeight }, g = 6, x0 = Math.max(4, r.left - g), x1 = Math.min(innerWidth - 4, r.right + g), y0 = Math.max(4, v.top, r.top - g), y1 = Math.max(y0 + 20, Math.min(innerHeight - 4, v.bottom, r.bottom + g));
+  const w = Math.min(340, innerWidth - 24); b.style.width = w + "px"; const h = b.offsetHeight, up = y0 - 14 - h, dn = y1 + 14; let y = dn + h <= innerHeight - 8 ? dn : up >= 8 ? up : innerHeight - h - 12;
+  let cut = y1; if (y < y1 && y > y0) cut = Math.max(y0 + 40, y - 14);   // 圈的東西太高時，只圈上面那段，說明才不會蓋住
+  Object.assign(o.style, { left: x0 + "px", top: y0 + "px", width: x1 - x0 + "px", height: cut - y0 + "px" }); Object.assign(b.style, { left: Math.max(12, Math.min(innerWidth - w - 12, (x0 + x1) / 2 - w / 2)) + "px", top: y + "px" });
+}
+addEventListener("resize", helpPos);
+addEventListener("keydown", e => { if (!HP) return; if (e.key === "Escape") { e.stopPropagation(); helpOff(); } if (e.key === "ArrowRight") helpAt(HP.i + 1); if (e.key === "ArrowLeft") helpAt(HP.i - 1); if (e.key === "Tab") { const bs = [...document.querySelectorAll("#hlp button")]; e.preventDefault(); bs[(bs.indexOf(document.activeElement) + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus(); } }, true);
 // 畫面中間左右滑＝按旁邊那個分頁。太靠邊（瀏覽器的上一頁）、輸入框、可以橫捲的表格、跳出來的視窗都不算
 let SW = null, WH = 0, WL = 0;
 const swFrom = t => {

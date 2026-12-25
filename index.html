@@ -996,7 +996,7 @@ function bPeople() {
   const line = p => { const x = ts(p.n), all = x.reduce((a, t) => a + t.codes.length, 0), k = all - x.reduce((a, t) => a + leftOf(t).length, 0); return `<div class="item"><button class="pbtn pln" data-a="pOne" data-v="${esc(p.n)}">${dotOf(p)}<b class="pnm">${esc(p.n)}</b>${rk(p) === "m" ? '<span class="tag">主要</span>' : ""}<span class="g">${p.lock ? '<b class="lk">已停用</b>' : x.length ? `${esc(x[0].name)}${x.length > 1 ? `<span class="small">　還有 ${x.length - 1} 件</span>` : ""}${all ? `<i class="bar"><i style="width:${k / all * 100}%"></i></i>` : ""}` : `<span class="small">${p.at ? "最後動作 " + p.at : "沒上線"}</span>`}</span>${all ? `<b>${k}／${all}</b>` : ""}<span>›</span></button></div>`; };
   const blk = (t, ls, f) => ls.length ? `<h4>${t}</h4><div class="card">${ls.map(f).join("")}</div>` : "";
   return `<div class="row ptop"><h3 class="ttl g">人員　${al.length} 人</h3>${S.pnO ? "" : btn("pnO", "＋ 新增人員", "sm")}</div>
-    ${S.pnO ? `<div class="card"><div class="row"><h3 class="g">新增人員</h3>${btn("pnO", "收起", "sm")}</div><div class="row"><input id="pn" data-i="pn" value="${esc(S.pn || "")}" placeholder="名字" aria-label="名字" autocomplete="off" style="flex:1;min-width:0"><input id="pw" data-i="pw" value="${esc(S.pw || "")}" placeholder="密碼" aria-label="密碼" autocomplete="off" style="flex:1;min-width:0">${btn("pAdd", "新增", "pri")}</div>${iMain() ? rolePick("pnR", S.pnR || "w", ["w", "b"]) : ""}</div>` : ""}
+    ${S.pnO ? `<div class="card"><div class="row"><h3 class="g">新增人員</h3>${btn("pnO", "收起", "sm")}</div><div class="row"><input id="pn" data-i="pn" value="${esc(S.pn || "")}" placeholder="名字" aria-label="名字" autocomplete="off" style="flex:1;min-width:0"><input id="pw" data-i="pw" value="${esc(S.pw || "")}" placeholder="${(S.pnR || "w") === "w" ? "密碼（空著用預設）" : "密碼"}" aria-label="密碼" autocomplete="off" style="flex:1;min-width:0">${btn("pAdd", "新增", "pri")}</div>${iMain() ? rolePick("pnR", S.pnR || "w", ["w", "b"]) : ""}</div>` : ""}
     ${blk(`在做的　${on.length} 人`, on, line)}${blk("我自己", me ? [me] : [], line)}${blk("其他管理者", ad, line)}${blk(`沒有工作的　${idle.length} 人`, idle, line)}${blk(`已停用　${off.length} 人`, off, line)}`;
 }
 // 一個工讀生的全部：手上的工作、再派一件、做過的
@@ -1230,8 +1230,8 @@ const A = {
   pBack() { const f = S.pf; S.pf = null; S.pp = S.pe = S.px = ""; if (!f) return; A.bt(f.t); S.wk = f.wk || "要做"; if (f.t !== "現況") { S.bd = f.bd; S.bw.calD = f.d; S.bw.calM = f.m; } },
   pOne(v) { const f = { t: S.bt, wk: S.wk, bd: S.bd, d: S.bw.calD, m: S.bw.calM }; S.pf = null; if (S.bt !== "人員") { A.bt("人員"); S.pf = f; } S.bw.calD = null; S.bw.calM = 0; S.pp = v; S.pe = S.px = S.pOpen = ""; setTimeout(() => top0("b")); },
   pAdd() {
-    const n = (S.pn || "").replace(/\s/g, ""), p = PEOPLE.find(x => x.n === n); S.did = ""; if (!n) return toast("b", "請打名字"); if (n === "開發者" || (p && !p.off)) return toast("b", `已經有${n}了`); const w = (S.pw || "").trim(); if (w.length < 4) return toast("b", "密碼至少 4 個字");
-    const q = p || { n }; if (p) p.off = p.lock = false; else PEOPLE.push(q); q.pw = w; const r0 = iMain() ? S.pnR || "w" : "w"; if (rk(q) !== r0) setRole(q, r0); S.pn = S.pw = S.pnR = ""; S.did = `${n}（${ROLE[r0]}）`;
+    const n = (S.pn || "").replace(/\s/g, ""), p = PEOPLE.find(x => x.n === n); S.did = ""; if (!n) return toast("b", "請打名字"); if (n === "開發者" || (p && !p.off)) return toast("b", `已經有${n}了`); const w = (S.pw || "").trim(), r0 = iMain() ? S.pnR || "w" : "w"; if (w ? w.length < 4 : r0 !== "w") return toast("b", w ? "密碼至少 4 個字" : "管理者要自己設密碼");
+    const q = p || { n }; if (p) p.off = p.lock = false; else PEOPLE.push(q); if (w) q.pw = w; else { delete q.pw; q.dp = 1; } if (rk(q) !== r0) setRole(q, r0); S.pn = S.pw = S.pnR = ""; S.did = `${n}（${ROLE[r0]}）`;
   },
   pnR(v) { S.pnR = v; }, pRq(v) { S.pr = v; }, pRole(n) { const p = PEOPLE.find(x => x.n === n); S.pr = ""; setRole(p, p.role === "b" ? "w" : "b"); },
   pEdit(v) { S.pe = v; S.pr = ""; S.pv = v; S.px = S.pk = ""; }, pAsk(v) { S.px = v; S.pe = ""; },
@@ -1527,7 +1527,7 @@ function dPpl() {
   const row = (n, dot, sub, k) => `<div class="item"><button class="pbtn pln" data-a="dP" data-v="${esc(n)}">${dot}<b class="pnm">${esc(n)}</b><span class="g small">${sub}</span>${k ? `<b>今天 ${k} 個動作</b>` : ""}<span>›</span></button></div>`;
   const sub = p => p.lock ? '<b class="lk">已停用</b>' : lastIn(p.n) ? lastIn(p.n) + " 進來" : p.at ? "最後動作 " + p.at : "今天沒進來";
   return `<div class="row ptop"><h3 class="ttl g">人員　${ps.length} 人</h3>${S.dNew ? "" : btn("dNewO", "＋ 新增人員", "sm")}</div>
-    ${S.dNew ? `<div class="card"><div class="row"><h3 class="g">新增人員</h3>${btn("dNewO", "收起", "sm")}</div><div class="row"><input id="dnn" data-i="dnn" value="${esc(S.dnn || "")}" placeholder="名字" aria-label="名字" autocomplete="off" style="flex:1;min-width:0"><input id="dnw" data-i="dnw" value="${esc(S.dnw || "")}" placeholder="密碼" aria-label="密碼" autocomplete="off" style="flex:1;min-width:0">${btn("dNewGo", "新增", "pri")}</div>${rolePick("dnR", S.dnR || "w", ["w", "b", "d"])}</div>` : ""}
+    ${S.dNew ? `<div class="card"><div class="row"><h3 class="g">新增人員</h3>${btn("dNewO", "收起", "sm")}</div><div class="row"><input id="dnn" data-i="dnn" value="${esc(S.dnn || "")}" placeholder="名字" aria-label="名字" autocomplete="off" style="flex:1;min-width:0"><input id="dnw" data-i="dnw" value="${esc(S.dnw || "")}" placeholder="${(S.dnR || "w") === "w" ? "密碼（空著用預設）" : "密碼"}" aria-label="密碼" autocomplete="off" style="flex:1;min-width:0">${btn("dNewGo", "新增", "pri")}</div>${rolePick("dnR", S.dnR || "w", ["w", "b", "d"])}</div>` : ""}
     ${[["d", "開發者"], ["b", "管理者"], ["w", "工讀生"]].map(([r, t]) => { const xs = of(r); return xs.length || r === "w" ? `<h4>${t}</h4><div class="card">${xs.map(p => row(p.n, dotOf(p), (rk(p) === "m" && of("b").length > 1 ? "主要　" : "") + sub(p), nt(p.n))).join("") || '<div class="small">還沒有人</div>'}</div>` : ""; }).join("")}
     ${off.length ? `<h4>刪掉的</h4><div class="card">${off.map(p => `<div class="item row"><b class="g">${esc(p.n)}</b>${btn("dPun", "救回來", "sm", p.n)}</div>`).join("")}</div>` : ""}${dTs()}`;
 }
@@ -1536,7 +1536,7 @@ function dPer(n) {
   const k = rk(p), self = n === DN(), ts = handOf(n), log = actOf(n).filter(o => LOGK.includes(o.k)).slice(-6).reverse(), ls = opList(true, n);
   return `<div class="row" style="margin-bottom:10px">${btn("dP", "‹ 人員", "link", "")}</div>
     <div class="card"><div class="row"><h3 class="ttl g phd" style="margin:0">${dotOf(p)}<span>${esc(n)}</span></h3>${p.lock ? '<b class="lk">已停用</b>' : `<span class="small">${ROLE[k]}</span>`}${canIn(p) && k !== "d" ? btn("peek", "看他的畫面", "pri", n) : ""}</div>
-      <div class="dac"><div><label for="dpw">重設密碼</label><div class="row"><input id="dpw" data-i="dpw" value="${esc(S.dpw || "")}" placeholder="打新的密碼" autocomplete="off">${btn("dPw", "重設", "", n)}</div></div><div><label for="dpn">改名字</label><div class="row"><input id="dpn" data-i="dpn" value="${esc(S.dpn ?? n)}" autocomplete="off">${btn("dPn", "改名", "", n)}</div></div></div>
+      <div class="dac"><div><label for="dpw">重設密碼</label><div class="row"><input id="dpw" data-i="dpw" value="${esc(S.dpw || "")}" placeholder="${k === "w" ? "空著用預設" : "打新的密碼"}" autocomplete="off">${btn("dPw", "重設", "", n)}</div></div><div><label for="dpn">改名字</label><div class="row"><input id="dpn" data-i="dpn" value="${esc(S.dpn ?? n)}" autocomplete="off">${btn("dPn", "改名", "", n)}</div></div></div>
       ${self || p.lock ? "" : k === "m" ? '<div class="small" style="margin-top:10px">要換主要管理者，到另一位管理者那頁改</div>' : `<label>身份</label>${S.dRq ? `<div class="gate"><b>把${esc(n)}改成${ROLE[S.dRq]}？${S.dRq === "m" ? `${esc((mainB() || {}).n || "")}會變成一般管理者。` : "他要重新登入。"}</b><div class="acc two">${btn("dRq", "<b>不要</b>", "", "")}${btn("dRole", "<b>確定</b>", "pri", n)}</div></div>` : rolePick("dRq", k, k === "b" ? ["w", "b", "m", "d"] : ["w", "b", "d"])}`}
       ${self || k === "m" ? "" : S.dPx ? `<div class="gate"><b>要刪除${esc(n)}嗎？做過的紀錄會留著，之後可以救回來。</b><div class="acc two">${btn("dPxQ", "<b>不要</b>", "", "")}${btn("dPdel", "<b>確定刪除</b>", "danger", n)}</div></div>` : `<div class="acc">${p.lock ? btn("dPlk", "<b>恢復</b><span>可以再進來</span>", "on1", n) : btn("dPlk", "<b>停用</b><span>先不能進來，隨時可恢復</span>", "stp", n)}${btn("dPxQ", "<b>刪除</b><span>從名單拿掉</span>", "rmv", "1")}</div>`}</div>
     <div class="d2"><div><h4>什麼時候進來</h4><div class="card">${log.map(o => `<div class="item row"><span class="tm">${(o.d || iso(0)) === iso(0) ? "今天" : o.d.slice(5).replace("-", "/")} ${o.t}</span><b class="g ${/錯/.test(o.x) ? "lk" : ""}">${esc(o.x)}</b></div>`).join("") || '<div class="small">還沒有紀錄</div>'}</div></div>
@@ -1563,11 +1563,11 @@ const DA = {
   peekX() { PV = null; S.dt = "人員"; top0("d"); },
   dt(v) { const [t, k] = { 查: ["資料", "總表"], 紀錄: ["資料", "操作紀錄"], 資料: ["資料", "總表"], 備份: ["系統", "備份"], 設定: ["系統", "設定"], 畫面: ["人員"], 問題: ["現況"], 怎麼辦: ["現況"] }[v] || [v]; S.dt = t; if (t === "資料") { S.dtb = k; S.dq = ""; S.dk = ""; } if (t === "系統" && k) S.ds = k; S.dx = null; S.dxc = S.dP = ""; S.dSop = S.dDel = ""; S.dNew = false; S.bkA = 0; top0("d"); }, ds(v) { S.ds = v; top0("d"); },
   dP(n) { S.dt = "人員"; S.dP = n; S.dpw = ""; S.dpn = null; S.dPx = S.dPm = false; S.tq = S.dRq = ""; top0("d"); }, dPm() { S.dPm = true; }, dPxQ(v) { S.dPx = !!v; }, dNewO() { S.dNew = !S.dNew; S.dnn = S.dnw = S.dnR = ""; }, dnR(v) { S.dnR = v; }, dRq(v) { S.dRq = v === rk(PEOPLE.find(p => p.n === S.dP)) ? "" : v; }, dRole(n) { const r = S.dRq; S.dRq = ""; if (!ROLE[r]) return; setRole(PEOPLE.find(p => p.n === n), r); toast("d", `${n} 現在是${ROLE[r]}`); return `${n} 改成${ROLE[r]}`; },
-  dPw(n) { const v = (S.dpw || "").trim(); if (v.length < 4) return void toast("d", "至少 4 個字"); PEOPLE.find(p => p.n === n).pw = v; S.dpw = ""; toast("d", "換好了，告訴他新密碼"); return `重設${n}的密碼`; },
+  dPw(n) { const v = (S.dpw || "").trim(); const p = PEOPLE.find(p => p.n === n), df = !v && (p.role || "w") === "w"; if (!df && v.length < 4) return void toast("d", "至少 4 個字"); if (df) { delete p.pw; p.dp = 1; } else p.pw = v; S.dpw = ""; toast("d", df ? "預設密碼換好了" : "換好了，告訴他新密碼"); return `重設${n}的密碼`; },
   dPn(n) { const v = (S.dpn ?? n).replace(/\s/g, ""); if (!v || v === n) return void toast("d", "名字沒有改"); if (!asDev(() => { S.pe = n; S.pv = v; S.pk = ""; A.pSave(); return S.pe === ""; })) return; S.dP = v; S.dpn = null; toast("d", "改好了"); return `${n} 改名為 ${v}`; },
   dPlk(n) { asDev(() => { A.pLock(n); return true; }); const k = PEOPLE.find(p => p.n === n).lock; toast("d", k ? `${n} 已停用` : `${n} 可以進來了`); return `${k ? "停用" : "恢復"} ${n}`; },
   dPdel(n) { asDev(() => { A.pDel(n); return true; }); S.dP = ""; S.dPx = false; return `刪除人員 ${n}`; }, dPun(n) { PEOPLE.find(p => p.n === n).off = false; return `救回人員 ${n}`; },
-  dNewGo() { const n = (S.dnn || "").replace(/\s/g, ""); if ((S.dnw || "").trim().length < 4) return void toast("d", n ? "密碼至少 4 個字" : "請打名字"); if (!asDev(() => { S.pn = n; S.pw = S.dnw; S.pnR = ""; A.pAdd(); return !!S.did; })) return; const r = S.dnR || "w"; setRole(PEOPLE.find(p => p.n === n), r); S.dnn = S.dnw = S.dnR = ""; S.dNew = false; toast("d", `${n} 加好了`); return `新增人員 ${n}（${ROLE[r]}）`; }, dw(v) { S.dw = v; }, opAll(v) { S.opAll = !!v; }, opD(v) { const [d, x] = v.split("|"); S.opD = { ...(S.opD || {}), [d]: x === "1" }; }, dSop(v) { S.dSop = S.dSop === v ? "" : v; },
+  dNewGo() { const n = (S.dnn || "").replace(/\s/g, ""); const r = S.dnR || "w", w = (S.dnw || "").trim(); if (!n) return void toast("d", "請打名字"); if (w ? w.length < 4 : r !== "w") return void toast("d", w ? "密碼至少 4 個字" : ROLE[r] + "要自己設密碼"); if (!asDev(() => { S.pn = n; S.pw = S.dnw; S.pnR = ""; A.pAdd(); return !!S.did; })) return; setRole(PEOPLE.find(p => p.n === n), r); S.dnn = S.dnw = S.dnR = ""; S.dNew = false; toast("d", `${n} 加好了`); return `新增人員 ${n}（${ROLE[r]}）`; }, dw(v) { S.dw = v; }, opAll(v) { S.opAll = !!v; }, opD(v) { const [d, x] = v.split("|"); S.opD = { ...(S.opD || {}), [d]: x === "1" }; }, dSop(v) { S.dSop = S.dSop === v ? "" : v; },
   vO(v) { S.vO = S.vO === v ? "" : v; }, dk(v) { S.dk = v; }, dGo(c) { S.dt = "資料"; S.dtb = "總表"; S.dxc = c; S.dx = null; S.dDel = ""; top0("d"); }, dtb(v) { S.dtb = v; S.oq = ""; S.dq = S.dxc = ""; S.dx = null; S.dk = ""; }, dWhy() { S.dWhy = !S.dWhy; }, dBackT() { S.dxc = ""; S.dx = null; if (finds(S.dq || "").length === 1) S.dq = ""; },
   dxOn(c) { S.dxc = c; S.dx = dxOf(c); }, dxNo() { S.dx = null; }, dxI(x) { S.dx.iss = flip(S.dx.iss, x); },
   dxOk() { const o = dxRun(); if (o.err) return void toast("d", o.err); S.dx = null; S.dxc = o.id; if (S.dq) S.dq = ""; toast("d", "存好了"); return `${o.id} 改資料`; },
@@ -1629,7 +1629,7 @@ function wire() {
   TASK.forEach(t => { if (!t.auto && !t.o) t.o = -ordN(); const x = cl(t); if (x.due != null) x.due = toI(x.due); x.to = toOf(x); w.TASK[t.id] = x; });
   BATCH.forEach(b => { if (!b.o) b.o = ordN(); w.BATCH[b.id] = cl(b); });
   PHOTO.forEach(p => { const x = cl(p); x.day = toI(x.day); w.PHOTO[p.id] = x; });
-  PEOPLE.forEach(p => { if (!p.k) p.k = "p" + devK(); const { at, pw, ...x } = p; w.PEOPLE[p.k] = cl(x); });
+  PEOPLE.forEach(p => { if (!p.k) p.k = "p" + devK(); const { at, pw, dp, ...x } = p; w.PEOPLE[p.k] = cl(x); });
   const { adm, ...c } = CFG; w.SET.cfg = { id: "cfg", ...cl(c) }; w.SET.sub = { id: "sub", ...cl(SUB) };
   if (ME && ME.role === "d") { ISS.forEach(x => { if (x.k === "conf") w.ISS[x.id] = cl(x); }); TRASH.forEach(x => { if (!x.day) x.day = DAY; w.TRASH[x.d.k] = { ...cl(x), d: devI(x.d) }; }); }
   return w;
@@ -1677,7 +1677,7 @@ const sig = w => { const o = {}; KS.forEach(k => { for (const id in w[k]) o[k + 
 // 看有沒有人動了什麼；只是系統自己算出來的（例如自動排的工作）不送，等有人真的動了再一起送
 let CT = 0; const RND = () => Math.random().toString(36).slice(2, 10);
 function capture() {
-  clearTimeout(CT); CT = 0; if (!ME || !LOADED || PEEKING || BOSS) return; const pw = []; PEOPLE.forEach(p => { if (p.pw) { if (!p.k) p.k = "p" + devK(); pw.push({ id: p.k, v: p.pw }); delete p.pw; } }); if (CFG.adm) { pw.push({ id: "管理者", v: CFG.adm }); CFG.adm = ""; }
+  clearTimeout(CT); CT = 0; if (!ME || !LOADED || PEEKING || BOSS) return; const pw = []; PEOPLE.forEach(p => { if (p.pw) { if (!p.k) p.k = "p" + devK(); pw.push({ id: p.k, v: p.pw }); delete p.pw; } else if (p.dp) { if (!p.k) p.k = "p" + devK(); pw.push({ id: p.k, def: 1 }); } delete p.dp; }); if (CFG.adm) { pw.push({ id: "管理者", v: CFG.adm }); CFG.adm = ""; }
   const w = wire(), s = sig(w); if (!pw.length && same(s, POST)) return dropOps();
   const ops = diffAll(BASEW, w); POST = s; const log = OPS.filter(o => !o.id && !o.sent && (o.c || []).length).map(({ d, t, w, x, k, c }) => ({ w, x, k, c })); if (!ops.length && !pw.length) return dropOps();
   const rid = Date.now().toString(36) + RND(), t = { rid, u: ME.n, at: DAY + " " + clock(), ops, log, ...(pw.length ? { pw } : {}) }; OPS.forEach(o => { if (!o.id && !o.sent) o.sent = rid; }); dropOps();
@@ -1686,12 +1686,12 @@ function capture() {
 const dropOps = () => { if (ME && ME.role !== "d") OPS.length = 0; else for (let i = OPS.length - 1; i >= 0; i--) if (!OPS[i].id && !OPS[i].sent) OPS.splice(i, 1); };
 // 密碼不留在手機裡
 const keepQ = () => { if (!LS.s("q", Q.filter(t => !t.pw))) toast(S.view, "手機空間不夠，先不要關掉這一頁"); LS.s("fail", FAIL.length ? FAIL : null); netBar(); };
-let WAIT = 0;
+let WAIT = 0, WHY = "";   // WHY：一直存不進去的原因
 async function pump() {
   if (BUSY || !ME) return; const mine = Q.filter(t => t.u === ME.n).slice(0, 15); if (!mine.length) return netBar(); BUSY = true; clearTimeout(WAIT); netBar();
   const who = ME.n, r = await api({ a: "tx", tok: ME.tok, rev: REV, ep: EP, txs: mine.map(({ u, m, ...t }) => t) }); BUSY = false; if (!ME || ME.n !== who) return;
-  if (!r.ok) { mine.forEach(t => t.again = 1); if (r.auth) return kick(r.err); NETBAD = !!r.net; tries++; netBar(); WAIT = setTimeout(pump, Math.min(30000, 1500 * 2 ** Math.min(tries, 5))); return; }
-  NETBAD = false; tries = 0; capture(); const okd = r.res.filter(x => x.ok && !x.skip).map(x => (Q.find(y => y.rid === x.rid) || {}).m).filter(Boolean);
+  if (!r.ok) { mine.forEach(t => t.again = 1); if (r.auth) return kick(r.err); NETBAD = !!r.net; tries++; WHY = !r.net && (/總表/.test(r.err || "") || tries > 3) ? r.err : ""; netBar(); WAIT = setTimeout(pump, Math.min(30000, 1500 * 2 ** Math.min(tries, 5))); return; }
+  NETBAD = false; tries = 0; WHY = ""; capture(); const okd = r.res.filter(x => x.ok && !x.skip).map(x => (Q.find(y => y.rid === x.rid) || {}).m).filter(Boolean);
   r.res.forEach(x => { const t = Q.find(y => y.rid === x.rid); if (!t) return; Q.splice(Q.indexOf(t), 1); if (!x.ok) FAIL.push({ id: x.rid, t: t.at.slice(11), x: (t.log[0] || {}).x || "剛剛的動作", err: x.err }); (x.skip || []).forEach(y => FAIL.push({ id: x.rid + y.c, t: t.at.slice(11), x: "", err: y.m })); if (!x.ok || x.skip) { if (!x.ok || x.skip.some(y => y.c === S.hit)) S.hit = ""; if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } for (let i = OPS.length - 1; i >= 0; i--) if (OPS[i].sent === x.rid) OPS.splice(i, 1); });
   if (okd.length) said(okd.at(-1), okd.length); keepQ(); take(r, true); if (Q.length) pump(); else sendPh();
 }
@@ -1744,6 +1744,7 @@ let NB = 0; function netBar() {
   const e = $("#net"), n = Q.filter(t => ME && t.u === ME.n).length; if (!e) return; clearTimeout(NB); const p = typeof PQN === "number" ? PQN : 0; document.body.classList.toggle("syn", BUSY);
   if (FAIL.length) { e.className = "bad"; e.innerHTML = `<div><b>有 ${FAIL.length} 件沒有記進去</b>${FAIL.slice(-3).map(f => `<span>${esc(f.t)} ${f.x ? esc(f.x) + "：" : ""}${esc(f.err)}</span>`).join("")}</div>${btn("failOk", "知道了", "sm")}`; return; }
   if (NETBAD && ME) { e.className = "off"; e.innerHTML = `<div><b>沒有網路</b><span>${n || p ? `${[n && n + " 筆", p && p + " 張照片"].filter(Boolean).join("、")}先存在這支手機，連上會自動傳` : "現在看到的是上次的資料"}</span></div>${btn("netGo", "再試一次", "sm")}`; return; }
+  if (n && WHY) { e.className = "bad"; e.innerHTML = `<div><b>還沒寫進總表，${n} 筆先留著，好了會自動補</b><span>${esc(WHY)}</span></div>${btn("netGo", "再試一次", "sm")}`; return; }
   if (n) { const m = Q.filter(t => t.u === ME.n).at(-1).m; e.className = "go"; e.innerHTML = `<div><i class="spin"></i>存檔中${m ? "：" + esc(m) : ""}</div>`; return; }
   if (DONE) { if (e.dataset.d !== String(DONE.id) || e.className !== "ok") { e.dataset.d = DONE.id; e.className = "ok"; e.innerHTML = `<div><b>✓ 存好了</b>${DONE.m ? `<span>${esc(DONE.m)}</span>` : ""}</div>`; } return; }
   if (p) { e.className = "go"; e.innerHTML = `<div><i class="spin"></i>照片上傳中，還有 ${p} 張</div>`; return; } e.className = ""; e.innerHTML = "";

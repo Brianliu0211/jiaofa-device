@@ -273,6 +273,9 @@ const toOf = t => [].concat(t.to || []).filter(Boolean);
 const whoTxt = t => [...new Set([...toOf(t), ...doers(t)])].join("、");
 const didN = (t, n) => Object.values(t.done).filter(o => Object.values(o).some(id => (LOG.find(l => l.id === id) || {}).who === n)).length;
 const didTxt = t => doers(t).map(n => `${n}${t.codes.length ? ` ${didN(t, n)} 台` : ""}`).join("、");
+// 收回：做過的照樣算他的，只是不再掛在他身上。記下收回時每個人做了幾台，之後又多做，才算他重新接手
+const held = t => doers(t).filter(n => !(t.rc && n in t.rc && didN(t, n) <= t.rc[n]));
+const recall = (t, who = onWho(t)) => { t.rc = Object.fromEntries([...new Set([...who, ...doers(t)])].map(n => [n, didN(t, n)])); t.to = []; };
 const active = t => !t.old && !["完成", "待確認"].includes(stOf(t));
 const canDo = c => !["借出", "維修中"].includes(DEV[c].st);
 // 掃描頁的下拉選單：選到哪一項，掃了就做那一項
@@ -532,7 +535,7 @@ function vW() {
 }
 function wTasks() {
   // 一進來只看自己的：指定給我的、我已經在做的；沒指定給誰的收成一行；指定給別人的不出現
-  const todo = TASK.filter(active), my = t => toOf(t).includes(S.me) || (!toOf(t).length && doers(t).includes(S.me));
+  const todo = TASK.filter(active), my = t => toOf(t).includes(S.me) || (!toOf(t).length && held(t).includes(S.me));
   const today = t => LOG.some(l => l.who === S.me && l.day === 0 && !l.back && !l.cancel && ((l.done && l.task === t.id) || Object.values(t.done).some(o => Object.values(o).includes(l.id)))), fin = TASK.filter(t => !active(t) && today(t));
   const card = t => `<button class="card tap" data-a="task" data-v="${t.id}"><div class="row"><b class="g">${esc(t.name)}</b>${tag(stOf(t))}</div>${(k => k.length ? `<div class="warn">管理者退回，要重做：${span(k)}</div>` : "")([...new Set(LOG.filter(l => l.task === t.id && l.who === S.me).flatMap(rbOf))].filter(c => active(t) && leftOf(t).includes(c)))}${progress(t)}${toOf(t).length > 1 || doers(t).some(n => n !== S.me) ? `<div class="small">${esc([...toOf(t).filter(n => !doers(t).includes(n)), didTxt(t)].filter(Boolean).join("、"))}</div>` : ""}</button>`;
   const mine = todo.filter(my), pub = todo.filter(t => !toOf(t).length && !my(t));
@@ -555,12 +558,13 @@ function wDo() {
   if (!S.task && S.when !== "現在") return lateForm();
   if (!S.task) S.mode = "掃描";
   const t = S.task ? taskOf(S.task) : null, back = t ? `<div style="margin-bottom:8px">${btn("back", BOSS ? "‹ 回去" : "‹ 回我的工作", "link")}</div>` : "";
-  if (t && !t.codes.length) return `${back}<div class="card"><div class="row"><h3 class="g">${esc(t.name)}</h3>${tag(stOf(t))}</div><div style="margin-top:10px">${active(t) ? btn("manual", "做完了", "ok big", t.id) : `<p class="small">${esc(t.doer || "")} 做完了</p>${!t.finish && t.doer === S.me ? btn("unmanual", "取消", "", t.id) : ""}`}</div></div>`;
+  const rcd = t && active(t) && t.rc && S.me in t.rc && !toOf(t).length && !held(t).includes(S.me) ? '<div class="card"><b class="warn">管理者收回了這件，先不用做</b></div>' : "";
+  if (t && !t.codes.length) return `${back}${rcd}<div class="card"><div class="row"><h3 class="g">${esc(t.name)}</h3>${tag(stOf(t))}</div><div style="margin-top:10px">${active(t) ? btn("manual", "做完了", "ok big", t.id) : `<p class="small">${esc(t.doer || "")} 做完了</p>${!t.finish && t.doer === S.me ? btn("unmanual", "取消", "", t.id) : ""}`}</div></div>`;
   const jobs = jobsNow(), base = (t ? leftOf(t) : Object.keys(DEV)).filter(canDo), now = nowLog();
   const head = t ? `<div class="card"><div class="row"><h3 class="g">${esc(t.name)}</h3>${tag(stOf(t))}</div>${progress(t)}</div>`
     : `<div class="card" style="padding:10px 12px"><div class="chips" style="margin:0" role="group" aria-label="這次一起做什麼，可以多選">${JOBS.map(j => btn("job", j, "chip " + (S.jobs.includes(j) ? "on" : ""), j, `aria-pressed="${S.jobs.includes(j)}"`)).join("")}</div></div>`;
   if (t && !base.length && !now) return `${back}${head}<div class="card" style="text-align:center"><h3>這一批都做完了 👍</h3></div>`;
-  if (t) return `${back}${head}${wholeBox(t, now)}${t.jobs.includes("補吊牌") && now ? askNo(now.codes.find(c => !now.wrong.includes(c) && isTail(c) && !DEV[c].want && !(S.wnX || []).includes(c))) : ""}${now ? taskNote(now) : ""}`;   // 派好的工作設備已經固定，打勾就好，不用掃
+  if (t) return `${back}${rcd}${head}${wholeBox(t, now)}${t.jobs.includes("補吊牌") && now ? askNo(now.codes.find(c => !now.wrong.includes(c) && isTail(c) && !DEV[c].want && !(S.wnX || []).includes(c))) : ""}${now ? taskNote(now) : ""}`;   // 派好的工作設備已經固定，打勾就好，不用掃
   // 掃描：框在最上面，設定收成一行，剛記好的在框框裡自己捲
   const prep = t || S.act === "整備", look = S.act === "查詢" && !t, hd = S.hit && DEV[S.hit], none = S.hit && !hd;
   const pick = t ? "" : `<select class="act" data-i="act" aria-label="掃了要做什麼">${Object.keys(ACTS).map(k => `<option value="${k}" ${S.act === k ? "selected" : ""}>${ACTS[k]}</option>`).join("")}</select>`;
@@ -821,7 +825,7 @@ function bWait() {
   return `<h3 class="ttl">等你處理</h3>${brk.map(fixCard).join("")}${[...new Set(add.map(d => d.add.g || d.id))].map(g => { const ds = add.filter(d => (d.add.g || d.id) === g), a = ds[0].add, ids = ds.map(d => d.id).join(","), iss = issTxt(ds[0].iss, ds[0].miss); const lk = [...new Set(ds.flatMap(lack))]; return `<div class="card"><div class="row"><div class="g"><b>${esc(a.w)}加了 ${ds.length} 台：${span(ds.map(d => d.id))}</b><div class="small">${a.t}｜${esc(ds[0].t)}｜${a.id === "?" ? "還沒分類" : `編進 ${esc(a.b)}`}${iss ? "｜" + iss : ""}</div></div>${btn("back1", "不對，退回", "", g)}${btn("addOk", "對，確認", "ok", ids, lk.length ? "disabled" : "")}</div>${lk.length ? `<div class="gate"><b>還不能確認，缺：${lk.join("、")}</b>${lk.includes("編號") ? `<div class="row"><input data-i="gi" data-g="${g}" aria-label="第一台的編號" value="${esc((S.gi || {})[g] || "")}" placeholder="第一台的編號，例：E-01" autocomplete="off" style="flex:1;min-width:0">${btn("addNo", "編號", "pri", g)}</div>` : ""}</div>` : ""}${(ps => ps.length ? `<div class="phs" style="margin-top:10px">${ps.map(p => phCard(p)).join("")}</div>` : "")(PHOTO.filter(p => ds.some(d => p.ids.includes(d.id))))}</div>`; }).join("")}${num.map(numCard).join("")}${pho.map(missCard).join("")}${need.map(t => `<div class="card"><div class="row"><div class="g"><b>${esc(t.name)}</b> ${tag(stOf(t))}<div class="small">${esc(t.doer || toOf(t)[0] || "")}說做完了</div></div>${btn("confirm", "確認完成", "ok", t.id)}</div></div>`).join("")}` || '<div class="card small">都處理完了</div>';
 }
 // 用人來看：誰身上有哪些工作、做到哪、最後什麼時候有動作；還沒人做的也在這裡交出去
-const onWho = t => (toOf(t).length ? toOf(t) : doers(t)).filter(works), crew = () => { const e = n => ({ n, ts: TASK.filter(t => active(t) && onWho(t).includes(n)), fin: batches(LOG.filter(l => l.who === n && l.day === 0 && !l.back && !l.cancel)).length }), boss = e(BN()); return [...PEOPLE.filter(p => canIn(p) && p.role !== "d" && p.n !== BN()).map(p => ({ ...e(p.n), at: p.at })), ...(boss.ts.length ? [boss] : [])]; };
+const onWho = t => (toOf(t).length ? toOf(t) : held(t)).filter(works), crew = () => { const e = n => ({ n, ts: TASK.filter(t => active(t) && onWho(t).includes(n)), fin: batches(LOG.filter(l => l.who === n && l.day === 0 && !l.back && !l.cancel)).length }), boss = e(BN()); return [...PEOPLE.filter(p => canIn(p) && p.role !== "d" && p.n !== BN()).map(p => ({ ...e(p.n), at: p.at })), ...(boss.ts.length ? [boss] : [])]; };
 const dotOf = p => `<i class="here ${p.lock ? "lkd" : p.at ? "" : "no"}" role="img" aria-label="${p.lock ? "已停用" : p.at ? "在線上" : "沒上線"}"></i>`;
 // 今天做完的直接列在名字下面，不用跳到工作紀錄
 const todayOf = n => { const bs = batches(LOG.filter(l => l.who === n && l.day === 0 && !l.back && !l.cancel)); return bs.length ? `<div class="tdy who"><h4>今天做了</h4><div class="bd">${bs.map(bossRow).join("")}</div></div>` : ""; };
@@ -840,10 +844,10 @@ function bTodo() {
   const free = freeT(), doing = TASK.filter(t => active(t) && onWho(t).length), g = {}, on = free.filter(t => S.ns.has(t.id)); free.forEach(t => { const k = t.codes.length ? t.jobs.join("＋") : "其他"; (g[k] = g[k] || []).push(t); });
   const names = [...PEOPLE.filter(p => canIn(p) && p.role !== "d" && p.n !== BN()).map(p => [p.n, p.n]), [BN(), "我自己"]];
   const row = t => { const x = S.ns.has(t.id); return `<button class="card tap bt row ${x ? "on" : ""}" data-a="nsOne" data-v="${t.id}" aria-pressed="${x}"><span style="font-size:20px">${x ? "☑" : "☐"}</span><div class="g"><b>${esc(t.codes.length ? tkNm(t) : t.name)}</b>${t.codes.length ? `<div class="small">${span(leftOf(t))}</div>` : ""}</div>${t.codes.length ? `<b>${leftOf(t).length} 台</b>` : ""}</button>`; };
-  const card = t => { const op = S.twO === t.id, as = onWho(t), old = doers(t).filter(n => !as.includes(n)); return `<div class="card wkc ${op ? "on" : ""}" id="tk_${t.id}"><div class="row"><span class="g" data-bw>${btn("task", esc(t.name), "link tk", t.id)}</span>${btn("twO", op ? "好了" : "換人／加人", op ? "sm pri" : "sm", t.id, `aria-expanded="${op}"`)}</div>${tkBar(t)}
+  const card = t => { const op = S.twO === t.id, as = onWho(t), old = doers(t).filter(n => !as.includes(n)); return `<div class="card wkc ${op ? "on" : ""}" id="tk_${t.id}"><div class="row"><span class="g" data-bw>${btn("task", esc(t.name), "link tk", t.id)}</span>${btn("twO", op ? "好了" : "換人／加人", op ? "sm pri" : "sm", t.id, `aria-expanded="${op}"`)}${btn("rcl", "收回", "sm", t.id, `aria-label="收回 ${esc(t.name)}"`)}</div>${tkBar(t)}
     ${op ? `<div class="chips" style="margin-top:10px">${names.map(([v, x]) => btn("tw", (as.includes(v) ? "✓ " : "") + esc(x), "chip " + (as.includes(v) ? "on" : ""), t.id + "|" + v, `aria-pressed="${as.includes(v)}"`)).join("")}</div>` : `<div class="wks">${as.map(n => `<span class="wp">${esc(n)}${t.codes.length && didN(t, n) ? `<b>${didN(t, n)} 台</b>` : ""}</span>`).join("")}${old.length ? `<span class="small">之前 ${old.map(n => `${esc(n)} ${didN(t, n)} 台`).join("、")}</span>` : ""}</div>`}</div>`; };
   return `${addBox()}${free.length ? `<h3 class="ttl">還沒有人做的　${free.length} 件</h3>${Object.entries(g).map(([k, ts]) => `<div class="row wkg"><h4 class="g">${esc(k === "充飽收好" ? "充飽的收好" : k)}</h4>${ts.length > 1 ? btn("nsAll", ts.every(t => S.ns.has(t.id)) ? "全部不選" : "全選", "link", ts.map(t => t.id).join(",")) : ""}</div><div class="wkl">${ts.map(row).join("")}</div>`).join("")}
-    <div class="card giv ${on.length ? "on" : ""}"><b>${on.length ? `這 ${on.length} 件交給` : "交給誰"}</b><div class="chips">${names.map(([v, x]) => btn("give", esc(x), "big2", v, on.length ? "" : "disabled")).join("")}</div></div>` : ""}
+    <div class="card giv ${on.length ? "on" : ""}"><div class="row"><b class="g">${on.length ? `這 ${on.length} 件交給` : "交給誰"}</b>${on.length && on.every(t => !t.auto) ? (S.ask === "noTk" ? btn("noTk", "確定拿掉", "sm danger") : btn("noTk", "不做了，拿掉", "sm")) : ""}</div><div class="chips">${names.map(([v, x]) => btn("give", esc(x), "big2", v, on.length ? "" : "disabled")).join("")}</div></div>` : ""}
     ${doing.length ? `<h3 class="ttl">有人在做的　${doing.length} 件</h3>${doing.map(card).join("")}` : ""}${free.length || doing.length || S.f.on ? "" : '<div class="card small">現在沒有工作</div>'}`;
 }
 // 看事情：同一天、同一件事放一起，裡面是誰做了幾台
@@ -1270,14 +1274,17 @@ const A = {
   pk(v) { if (PT === "mouse") return A.nv(v); PK = PK === v ? "" : v; },
   oth() { S.oth = !S.oth; },
   pnO() { S.pnO = !S.pnO; if (S.pnO) setTimeout(() => $("#pn")?.focus()); },
-  nv(v) { if (v === "進度") return A.bt("紀錄"); PK = ""; S.nv = v; S.dOpen = ""; S.de = null; S.lo = ""; S.f = newForm(); setTimeout(() => top0("b")); }, nsOne(v) { S.ns.has(v) ? S.ns.delete(v) : S.ns.add(v); },
+  nv(v) { if (v === "進度") return A.bt("紀錄"); PK = ""; S.nv = v; S.dOpen = ""; S.de = null; S.lo = ""; S.f = newForm(); setTimeout(() => top0("b")); }, nsOne(v) { S.ask = null; S.ns.has(v) ? S.ns.delete(v) : S.ns.add(v); },
   wk(v) { S.wk = v; S.twO = ""; S.pOpen = null; S.f = newForm(); }, vw(v) { S.vw = v; S.pOpen = null; S.gOpen = ""; },
-  nsAll(v) { const ids = v.split(","), all = ids.every(x => S.ns.has(x)); ids.forEach(x => all ? S.ns.delete(x) : S.ns.add(x)); },
+  nsAll(v) { S.ask = null; const ids = v.split(","), all = ids.every(x => S.ns.has(x)); ids.forEach(x => all ? S.ns.delete(x) : S.ns.add(x)); },
   toWork(k) { const ids = kTasks(k).filter(t => !onWho(t).length).map(t => t.id); A.bt("紀錄"); S.ns = new Set(ids); top0("b"); },
   toT(id) { A.bt("紀錄"); S.twO = id; setTimeout(() => $("#tk_" + CSS.escape(id))?.scrollIntoView({ block: "center" }), 60); }, twO(id) { S.twO = S.twO === id ? "" : id; },
   // 換人、加人：點名字就加上或拿掉；做到一半換人，前面的人做了幾台照樣留著
-  tw(v) { const i = v.lastIndexOf("|"), t = taskOf(v.slice(0, i)); t.to = flip(onWho(t), v.slice(i + 1)); S.did = `「${t.name}」${t.to.length ? "分給" + t.to.join("、") : "先不分"}`; },
-  give(v) { const ts = freeT().filter(t => S.ns.has(t.id)); S.did = ""; if (!ts.length) return; ts.forEach(t => t.to = [v]); S.did = `${ts.map(t => t.name).join("、")} 交給${v}`; S.ns.clear(); if (v !== BN()) toast("b", `交給${v}了`); else if (ts.length === 1) asBoss(() => A.task(ts[0].id)); },
+  tw(v) { const i = v.lastIndexOf("|"), t = taskOf(v.slice(0, i)); { const was = onWho(t), to = flip(was, v.slice(i + 1)); if (to.length) { t.to = to; delete t.rc; } else recall(t, was); } S.did = `「${t.name}」${t.to.length ? "分給" + t.to.join("、") : "先不分"}`; },
+  give(v) { const ts = freeT().filter(t => S.ns.has(t.id)); S.did = ""; if (!ts.length) return; ts.forEach(t => { t.to = [v]; delete t.rc; }); S.ask = null; S.did = `${ts.map(t => t.name).join("、")} 交給${v}`; S.ns.clear(); if (v !== BN()) toast("b", `交給${v}了`); else if (ts.length === 1) asBoss(() => A.task(ts[0].id)); },
+  rcl(id) { const t = taskOf(id), who = t ? onWho(t) : []; S.did = ""; if (!who.length) return; recall(t, who); S.twO = ""; const k = t.codes.length - leftOf(t).length; S.did = `收回「${t.name}」（${who.join("、")}）${k ? `，做好的 ${k} 台留著` : ""}`; toast("b", k ? `收回了，做好的 ${k} 台留著` : "收回了，還沒有人做"); },
+  // 自己加的才能拿掉；系統算的要等設備狀態變了才會消失。有人做過的留著紀錄，只是不再出現
+  noTk() { if (S.ask !== "noTk") return void (S.ask = "noTk"); const ts = freeT().filter(t => S.ns.has(t.id) && !t.auto); S.ask = null; S.did = ""; if (!ts.length) return; ts.forEach(t => { if (LOG.some(l => l.task === t.id)) t.old = true; else TASK.splice(TASK.indexOf(t), 1); if (S.bw.task === t.id) S.bw.task = null; if (S.task === t.id) S.task = null; }); S.did = `不做了，拿掉「${ts.map(t => t.name).join("、")}」`; S.ns.clear(); toast("b", "拿掉了"); },
   lo(v) { S.lo = v; S.lp.clear(); }, lpOne(v) { S.lp.has(v) ? S.lp.delete(v) : S.lp.add(v); },
   backAll(v) { const cs = v.split(","); S.did = `${cs.length} 台還了（${span(cs)}）`; asBoss(() => { S.task = null; leaveDo(); record(cs, ["歸還"], "整批"); S.group = null; S.lastDo = null; }); S.lo = ""; S.lp.clear(); toast("b", S.did); },
   deOn() { const d = DEV[S.dOpen]; S.de = { id: d.id, t: d.t, st: d.st, who: d.who, due: iso(d.due == null ? 7 : d.due), ch: d.ch, of: d.of, iss: [...d.iss], rem: d.rem || "", bat: (batOf(d.id) || { id: "" }).id }; }, deNo() { S.de = null; }, deI(v) { S.de.iss = flip(S.de.iss, v); },
@@ -1325,7 +1332,7 @@ const A = {
   pSave() {
     const a = S.pe, n = (S.pv || "").replace(/\s/g, ""); S.did = ""; if (!n) return toast("b", "請打名字"); if (n !== a && (n === "開發者" || PEOPLE.some(x => x.n === n))) return toast("b", `已經有${n}了`);
     const p = PEOPLE.find(x => x.n === a), w = (S.pk || "").trim(); if (w && w.length < 4) return toast("b", "密碼至少 4 個字"); if (w) p.pw = w; S.pk = ""; if (w) toast("b", `${n} 的密碼改好了`); if (n === a) { S.pe = ""; S.did = w ? `改了 ${a} 的密碼` : ""; return; }
-    p.n = n; LOG.forEach(l => { if (l.who === a) l.who = n; }); PHOTO.forEach(x => { if (x.who === a) x.who = n; }); TASK.forEach(t => { t.to = toOf(t).map(x => x === a ? n : x); if (t.doer === a) t.doer = n; if (t.by === a) t.by = n; }); Object.values(DEV).forEach(d => { if (d.add && d.add.w === a) d.add.w = n; if ((d.last || "").startsWith(a + " ")) d.last = n + d.last.slice(a.length); (d.fx || []).forEach(x => { if (x.w === a) x.w = n; }); }); meNm(a, n);
+    p.n = n; LOG.forEach(l => { if (l.who === a) l.who = n; }); PHOTO.forEach(x => { if (x.who === a) x.who = n; }); TASK.forEach(t => { t.to = toOf(t).map(x => x === a ? n : x); if (t.rc && a in t.rc) { t.rc[n] = t.rc[a]; delete t.rc[a]; } if (t.doer === a) t.doer = n; if (t.by === a) t.by = n; }); Object.values(DEV).forEach(d => { if (d.add && d.add.w === a) d.add.w = n; if ((d.last || "").startsWith(a + " ")) d.last = n + d.last.slice(a.length); (d.fx || []).forEach(x => { if (x.w === a) x.w = n; }); }); meNm(a, n);
     if (S.me === a) S.me = n; if (S.bd === a) S.bd = n; if (S.pp === a) S.pp = n; S.pe = ""; S.did = `${a} 改名為 ${n}${w ? "，也改了密碼" : ""}`;
   },
   // 停用：馬上登出、進不來；手上的工作變回還沒人做
@@ -1352,7 +1359,7 @@ const DESC = {
   bulk: () => [W(), () => `整批登記 ${LOG.at(-1).codes.length} 台：${LOG.at(-1).jobs.join("＋")}${LOG.at(-1).bf ? "（補登）" : ""}`], exSet: v => [W(), "改狀況 " + v.replace("|", "：")],
   undoLast: () => [W(), `按錯取消 ${S.lastDo.codes.length} 台（${span(S.lastDo.codes)}）`], fix: v => [W(), `更正 ${lt(ln(v))}：${[...S.bad].join("、")} 記錯`], late: () => [W(), "按了補登"],
   photo: () => [W(), "回報認不出的設備"], manual: v => [W(), `說「${taskOf(v).name}」做完了`], unmanual: v => [W(), `取消「${taskOf(v).name}」做完了`],
-  send: () => [B(), () => `加一件：${S.did}`], rep: c => [B(), `${c} 報修`], brk: c => [B(), `${c} 確認不能借，待整修`], srtNew: () => [B(), () => "另外分一類"], giveBack: () => [B(), "王老師的都還了"], backAll: () => [B(), () => S.did], give: () => [B(), () => S.did], tw: () => [B(), () => S.did], deOk: () => [B(), () => S.did], repOk: c => [B(), `${c} 修好了，等檢查`], chkOk: c => [B(), `${c} 檢查過，沒問題`], chkBad: v => [B(), v.includes("|") && `${v.split("|")[0]} 檢查：還有問題 ${v.split("|")[1]}`], svGo: () => [B(), () => S.did], unsolve: () => [B(), () => S.did], confirm: v => [B(), `確認完成「${taskOf(v).name}」`],
+  send: () => [B(), () => `加一件：${S.did}`], rep: c => [B(), `${c} 報修`], brk: c => [B(), `${c} 確認不能借，待整修`], srtNew: () => [B(), () => "另外分一類"], giveBack: () => [B(), "王老師的都還了"], backAll: () => [B(), () => S.did], give: () => [B(), () => S.did], tw: () => [B(), () => S.did], rcl: () => [B(), () => S.did], noTk: () => { S.did = ""; return [B(), () => S.did]; }, deOk: () => [B(), () => S.did], repOk: c => [B(), `${c} 修好了，等檢查`], chkOk: c => [B(), `${c} 檢查過，沒問題`], chkBad: v => [B(), v.includes("|") && `${v.split("|")[0]} 檢查：還有問題 ${v.split("|")[1]}`], svGo: () => [B(), () => S.did], unsolve: () => [B(), () => S.did], confirm: v => [B(), `確認完成「${taskOf(v).name}」`],
   edSet: v => { const [id, c, x] = v.split("|"), old = (ln(id).exc[c] || []).join("、") || "正常"; return [B(), () => `改 ${lt(ln(id))}：${c} 從「${old}」改成「${x === "其實沒做" ? "沒做" : (ln(id).exc[c] || []).join("、") || "正常"}」`]; },
   backSome: v => [B(), `退回 ${span(S.rb || [])}：${lt(ln(v))}`], back1: v => [B(), `整筆退回 ${lt(ln(v))}`], photoOk: () => [B(), "處理好認不出的設備"], pAdd: () => [B(), () => S.did && `新增人員 ${S.did}`], pSave: () => [B(), () => S.did], pDel: v => [B(), `刪除人員 ${v}`], pRole: v => [B(), () => `${v} 改成${ROLE[rk(PEOPLE.find(p => p.n === v))]}`], pLock: v => [B(), () => `${PEOPLE.find(p => p.n === v).lock ? "停用" : "恢復"} ${v}`],
   srtTo: v => [B(), `把沒吊牌的 ${[...S.srt].join("、")} 分到「${BATCH.find(b => b.id === v).name}」`],
@@ -1361,7 +1368,7 @@ const DESC = {
 const FLD = { 編號: d => d.id, 類型: d => d.t, 狀態: d => shownSt(d), 借給誰: d => d.who, 應還: d => d.due == null ? "" : iso(d.due), 充電: d => d.ch, Office: d => d.of, 問題: d => issTxt(d.iss, d.miss) || "", 備註: d => d.rem || "", 產編: d => pidOf(d.id), 哪一批: d => (batOf(d.id) || { name: "" }).name, 照片: d => `${photosOf(d.id).length} 張` };
 const shot = () => { const bat = {}; BATCH.forEach(b => b.codes.forEach(c => bat[c] = b.name)); return {
   dev: Object.fromEntries(Object.values(DEV).map(d => [d.id, Object.fromEntries(Object.entries(FLD).map(([k, f]) => [k, k === "哪一批" ? bat[d.id] || "" : f(d)]))])),
-  task: Object.fromEntries(TASK.map(t => [t.id, { n: t.name, to: toOf(t).join("、"), fin: t.finish || t.manual ? "做完" : "" }])),
+  task: Object.fromEntries(TASK.map(t => [t.id, { n: t.name, to: toOf(t).join("、"), fin: t.finish || t.manual ? "做完" : "", rc: t.rc ? Object.values(t.rc).join() : "", own: !t.auto, no: !t.auto && !!t.old }])),
   ppl: Object.fromEntries(PEOPLE.map((p, i) => [i, { n: p.n, s: p.off ? "刪除" : p.lock ? "停用" : "可以用", r: ROLE[rk(p)], w: p.pw || "" }])),
   cfg: { 暫停登記: CFG.stop ? "暫停中" : "正常", 借出預設: CFG.days + " 天", 收起來的選項: CFG.off.join("、"), 管理者密碼: CFG.adm, 選項: Object.values(SUB).flat().join("、") } }; };
 function changes(a, b) {
@@ -1370,7 +1377,8 @@ function changes(a, b) {
   // 產編一樣、編號不同，就是改了編號，不是一台不見一台新的
   const one = gone.length === 1 && nw.length === 1; nw.forEach(c => { const o = gone.find(x => one || a.dev[x].產編 === b.dev[c].產編); if (o) { gone.splice(gone.indexOf(o), 1); add(c, "編號", o, c); a.dev[c] = a.dev[o]; } else add(c, "設備", "", "新增"); }); gone.forEach(c => add(c, "設備", "在總表", "刪掉"));
   Object.keys(b.dev).forEach(c => a.dev[c] && Object.keys(FLD).forEach(f => { if (f !== "編號" && a.dev[c][f] !== b.dev[c][f]) add(c, f, a.dev[c][f], b.dev[c][f]); }));
-  Object.entries(b.task).forEach(([i, t]) => { const o = a.task[i]; if (!o) return add("「" + t.n + "」", "工作", "", "新增"); if (o.to !== t.to) add("「" + t.n + "」", "分給誰", o.to, t.to); if (o.fin !== t.fin) add("「" + t.n + "」", "工作", o.fin, t.fin || "還沒做完"); });
+  Object.entries(b.task).forEach(([i, t]) => { const o = a.task[i]; if (!o) return add("「" + t.n + "」", "工作", "", "新增"); if (o.to !== t.to) add("「" + t.n + "」", "分給誰", o.to, t.to); else if (t.rc && o.rc !== t.rc) add("「" + t.n + "」", "分給誰", "", "收回"); if (t.no && !o.no) add("「" + t.n + "」", "工作", "", "拿掉"); if (o.fin !== t.fin) add("「" + t.n + "」", "工作", o.fin, t.fin || "還沒做完"); });
+  Object.entries(a.task).forEach(([i, t]) => { if (t.own && !b.task[i]) add("「" + t.n + "」", "工作", "", "拿掉"); });
   Object.entries(b.ppl).forEach(([i, p]) => { const o = a.ppl[i]; if (!o) return add(p.n, "人員", "", "新增"); if (o.n !== p.n) add(p.n, "名字", o.n, p.n); if (o.s !== p.s) add(p.n, "人員", o.s, p.s); if (o.r !== p.r) add(p.n, "身份", o.r, p.r); if (o.w !== p.w) add(p.n, "密碼", "", "換新的"); });
   Object.entries(b.cfg).forEach(([k, v]) => { if (a.cfg[k] !== v) k === "管理者密碼" ? add("設定", k, "", "換新的") : add("設定", k, a.cfg[k], v); });
   return [...m.values()];
@@ -1856,7 +1864,7 @@ const H_B = {
   現況: [[".nws", "新消息", "工讀生剛做的事。看過按 ✓，就不會再出現。"], [".allb", "找一台", "打編號或產編，看它在哪、誰借走、照片。"], [".leg", "現在怎樣", "點一格，就看到是哪幾台。"], [".card.todo", "等你處理", "工讀生回報的、要你確認的，都在這裡。"], [".bcs", "每一批", "點一批，看裡面每一台和最後是誰做的。"], [".bell", "通知", "有新的事，這裡會出現紅色數字。"]],
   裡面: [["[data-a=numOk]", "確認編號", "看照片對一下，對了再按，才會真的改。"], ["main .card", "這裡有哪些", "一台一台或一批一批列出來。要處理的，按鈕就在旁邊。"], ["[data-a=toWork]", "交給人做", "按這裡去分工，選工作、點名字就好。"], ["[data-a=nv]", "回去", "按這裡回到現況。"]],
   總表: [["[data-i=fq]", "找一台", "打編號或產編，下面馬上只剩那一台。"], ["[data-a=deOn]", "改資料", "狀態、編號、備註，都按「修改」。"], ["[data-a=phNew]", "照片", "可以自己拍，也可以請人拍。"], ["[data-a=flt]", "只看一種", "點一下，只看借出、逾期或要充電的。"], ["[data-a=cfo]", "每一欄都能篩", "點欄位名字，勾你要看的。"], ["tbody [data-a=dSee]", "點一台", "看照片、借還紀錄，也可以改。"]],
-  要做: [[".seg2", "要做的、做過的", "左邊分工作，右邊看大家做了什麼。"], [".wkl", "先勾工作", "可以一次勾好幾件。"], [".giv", "再點名字", "點誰就交給誰，他馬上看得到。"], ["[data-a=twO]", "換人、加人", "做到一半也能換，做過的會留著。"], ["[data-a=fOn]", "加一件", "系統沒列出來的事，自己加。"], ["#addBox", "加一件", "選做什麼、哪幾台、給誰，再按加入。"]],
+  要做: [[".seg2", "要做的、做過的", "左邊分工作，右邊看大家做了什麼。"], [".wkl", "先勾工作", "可以一次勾好幾件。"], [".giv", "再點名字", "點誰就交給誰，他馬上看得到。"], ["[data-a=twO]", "換人、加人", "做到一半也能換，做過的會留著。"], ["[data-a=rcl]", "收回", "派錯了、先不做，按這裡拿回來。做好的會留著。"], ["[data-a=noTk]", "不做了", "自己加的工作，可以整件拿掉。"], ["[data-a=fOn]", "加一件", "系統沒列出來的事，自己加。"], ["#addBox", "加一件", "選做什麼、哪幾台、給誰，再按加入。"]],
   做過的: [[".seg2", "要做的、做過的", "左邊分工作，右邊看大家做了什麼。"], [".seg2:has([data-a=vw]),[data-a=vw]", "看人、看事情", "看每個人做了什麼，或每件事是誰做的。"], ...H_LOG, ["[data-a=gp]", "點開看細節", "看是哪幾台。做得不對，可以退回請他重做。"]],
   人員: [["[data-a=pOne]", "點名字", "看他手上有什麼、做過什麼；改名、停用也在裡面。"], ["[data-a=pnO]", "新增人員", "打名字就好，密碼空著就用預設的。"]],
   一個人: [["[data-a=pEdit]", "修改", "改名字、換密碼都在這裡。"], [".acc", "停用、刪除", "停用是先不能進來，隨時可以恢復。刪除會再問一次。"], ["main h4 + .card", "手上的工作", "點一件，就到分工那裡。"], ...H_LOG, ["[data-a=gp]", "他做過的", "點開看是哪幾台，不對可以退回。"], ["[data-a=pBack]", "回去", "按這裡回到上一頁。"]] };

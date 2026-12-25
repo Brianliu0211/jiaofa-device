@@ -1682,7 +1682,7 @@ async function pump() {
 }
 // 收到新的資料
 function take(r, force) {
-  if (r.full) { SV = empty(); if (r.ops) OPS.length = 0; } if (r.at) AT = r.at; let ch = !!(r.full || force || (r.del || []).length);
+  if (r.full) { SV = empty(); if (r.ops || !LOADED) OPS.length = 0; } if (r.at) AT = r.at; let ch = !!(r.full || force || (r.del || []).length || (r.ops || []).length);
   if (r.d) KS.forEach(k => (r.d[k] || []).forEach(([id, o]) => { SV[k][id] = o; ch = true; })); (r.del || []).forEach(([k, id]) => { if (SV[k]) delete SV[k][id]; });
   if (r.rev != null) { REV = r.rev; EP = r.ep; } if (r.ops) { const h = new Set(OPS.map(o => o.id)); r.ops.forEach(o => { if (!h.has(o.id)) OPS.push(o); }); OPS.sort((a, b) => (a.d + a.t).localeCompare(b.d + b.t)); }
   if (r.baks) BAKS = r.baks; if (r.hand) { if (sj(HAND) !== sj(r.hand)) ch = true; HAND = r.hand; } if (r.tries) TRIES = r.tries; if (r.photo != null) CANPH = r.photo; if (r.test != null) ISTEST = r.test;
@@ -1690,9 +1690,9 @@ function take(r, force) {
 }
 function rebuild() { BASEW = cl(SV); Q.forEach(t => { if (ME && t.u === ME.n) play(BASEW, t.ops); }); unwire(BASEW); BAK.length = 0; BAKS.forEach(b => BAK.push(b)); sync(); POST = sig(wire()); }
 let KT = 0; const keepSV = () => { clearTimeout(KT); KT = setTimeout(() => LS.s("sv", ME && ME.role === "w" ? { SV, REV, EP, DAY } : null), 1200); };
-async function poll() {
-  if (!ME || !LOADED || BUSY || document.hidden) return; if (roll()) return; const who = ME.n, r = await api({ a: "poll", tok: ME.tok, rev: REV, ep: EP }, 25000); if (!ME || ME.n !== who || BUSY) return;
-  if (!r.ok) { if (r.auth) return kick(r.err); if (r.net) { NETBAD = true; netBar(); } return; } if (NETBAD) { NETBAD = false; netBar(); } if (Q.length) pump(); if (r.d || r.hand) { capture(); take(r); } else if (r.at) { AT = r.at; let c = false; PEOPLE.forEach(p => { const a = atOf(p.n); if (p.at !== a) { p.at = a; c = true; } }); if (c && ME.role !== "w") soft(); }
+async function poll(more) {
+  if (!ME || !LOADED || BUSY || document.hidden) return; if (roll()) return; const who = ME.n, r = await api({ a: "poll", tok: ME.tok, rev: REV, ep: EP, ...(more === true ? { more: 1 } : {}) }, 45000); if (!ME || ME.n !== who || BUSY) return;
+  if (!r.ok) { if (r.auth) return kick(r.err); if (r.net) { NETBAD = true; netBar(); } return; } if (NETBAD) { NETBAD = false; netBar(); } if (Q.length) pump(); if (r.d || r.hand || r.ops) { capture(); take(r); } else if (r.at) { AT = r.at; let c = false; PEOPLE.forEach(p => { const a = atOf(p.n); if (p.at !== a) { p.at = a; c = true; } }); if (c && ME.role !== "w") soft(); }
 }
 // 過了半夜：日子換一天，整份重排
 function roll() { const n = realDay(); if (n === DAY) return false; capture(); DAY = n; PC = new Map(); S.ld = S.bw.ld = iso(CFG.days); S.calD = null; rebuild(); render(); poll(); return true; }
@@ -1706,7 +1706,7 @@ function role() { const r = ME.role; S.me = r === "w" ? ME.n : ""; S.bIn = r !==
 async function login(b) {
   if (LOGIN) return; LOGIN = true; S.nmErr = ""; render(); const r = await api(b); LOGIN = false;
   if (!r.ok) { S.nw = ""; S.nmErr = r.err; render(); $("#nw")?.focus(); return; }
-  ME = { tok: r.tok, n: r.n, role: r.role }; LS.s("me", ME); fresh0(); if (r.role === "w") LS.s("used", [...new Set([r.n, ...(LS.g("used") || [])])].slice(0, 8)); S.nm = S.nw = ""; role(); S.ld = S.bw.ld = iso(7); LOADED = false; take({ ...r.data, full: true }); S.ld = S.bw.ld = iso(CFG.days); KNOWN = null; render(); pump(); sendPh();
+  ME = { tok: r.tok, n: r.n, role: r.role }; LS.s("me", ME); fresh0(); if (r.role === "w") LS.s("used", [...new Set([r.n, ...(LS.g("used") || [])])].slice(0, 8)); S.nm = S.nw = ""; role(); S.ld = S.bw.ld = iso(7); LOADED = false; take({ ...r.data, full: true }); S.ld = S.bw.ld = iso(CFG.days); KNOWN = null; render(); pump(); sendPh(); poll(true);
 }
 const S00 = structuredClone(S), fresh0 = () => { for (const k in S) delete S[k]; Object.assign(S, structuredClone(S00)); };
 function out(msg) { capture(); camOff(); ME = null; LOADED = false; REV = 0; LS.s("me", null); LS.s("sv", null); LS.s("s", null); clearTimeout(KT); SV = empty(); BASEW = empty(); HAND = []; BAKS = []; TRIES = []; OPS.length = 0; PV = null; fresh0(); unwire(empty()); S.nmErr = msg || ""; S.view = "w"; render(); }
@@ -1731,7 +1731,7 @@ function load() {
   if (!ME) { S.view = "w"; return; } role(); const c = LS.g("sv"); if (c && c.SV && ME.role === "w") { SV = c.SV; REV = c.REV; EP = c.EP; rebuild(); LOADED = true; }   // 先看上次的，馬上能用
   first();
 }
-async function first() { const r = await api({ a: "data", tok: ME.tok, rev: REV, ep: EP }); if (!ME) return; if (!r.ok) { if (r.auth) return kick(r.err); NETBAD = true; netBar(); render(); return setTimeout(first, 4000); } NETBAD = false; netBar(); capture(); take(r, true); render(); pump(); sendPh(); }
+async function first() { const r = await api({ a: "data", tok: ME.tok, rev: REV, ep: EP, light: 1 }); if (!ME) return; if (!r.ok) { if (r.auth) return kick(r.err); NETBAD = true; netBar(); render(); return setTimeout(first, 4000); } NETBAD = false; netBar(); capture(); take(r, true); render(); pump(); sendPh(); poll(true); }
 
 /* 畫面 */
 const last = {}, put = (id, h) => { if (BOSS || DRAG || last[id] === h) return; const m = $(`#${id} main`), y = m ? m.scrollTop : 0, k = m && m.dataset.k; const box = ".rl,.grid,.tw", old = [...$("#" + id).querySelectorAll(box)].map(e => [e.className + (e.dataset.n || ""), e.scrollTop, e.scrollLeft]); last[id] = h; $("#" + id).innerHTML = h; const nw = [...$("#" + id).querySelectorAll(box)]; const n = $(`#${id} main`); if (n) { const nk = id === "d" ? [S.dt, S.dtb, S.dxc, S.dP, S.ds].join() : id === "w" ? [S.me, S.wt, S.task].join() : [S.bt, S.bd, S.nv, S.wk, S.vw, S.bw.task, S.bw.when !== "現在"].join(); n.dataset.k = nk; $("#" + id).classList.remove("sw"); if (k !== nk) { void n.offsetWidth; $("#" + id).classList.add("sw"); } if (k === nk) { n.scrollTop = y; nw.forEach((e, i) => { if (old[i] && old[i][0] === e.className + (e.dataset.n || "")) { e.scrollTop = old[i][1]; e.scrollLeft = old[i][2]; } }); } } };
